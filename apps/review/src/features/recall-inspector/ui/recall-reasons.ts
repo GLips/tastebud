@@ -1,23 +1,12 @@
-/** Recall's outcomes in plain words: why an item was left out, why nothing was sent, why it applies. */
-import { HOOK_OUTPUT_BUDGET_CHARS, HOOK_REPEAT_WINDOW_TURNS } from "@tastebud/core/hook-evidence";
+/** Recall's outcomes in plain words: why an item was left out, how it reaches agents, what the judge did. */
 import type { CatalogView } from "@tastebud/core/kind-catalog";
-import type { HookPayload, RecallExplainItem } from "@tastebud/core/recall";
+import type { RecallExplainItem } from "@tastebud/core/recall";
+import type { RecallLoggedPick } from "@tastebud/core/recall-session";
 import type { ExcludedRecallHit, RecallExclusionReason, RecallResult } from "@tastebud/core/record-views";
 
 import type { KnownPlaces } from "#review/shared/known-places.ts";
 import { capitalize, findKindView } from "#review/shared/ui/kind-identity.tsx";
 import type { RecallOutcomeTone } from "#review/shared/ui/outcome-chip.tsx";
-
-/** Why an accepted recall hit is there on request rather than sent with the prompt. */
-const availableThroughRecallReason = (
-  hit: Pick<RecallResult["accepted"][number], "kind" | "kindLabel" | "explanation">,
-  catalog: CatalogView | undefined,
-  hookLimit: number,
-): string => {
-  if (hit.explanation.policy !== "pull") return `Not sent: at most ${hookLimit} go with one prompt`;
-  const kind = findKindView(catalog, hit.kind);
-  return `${capitalize(kind?.plural ?? hit.kindLabel)} are only given when an agent asks`;
-};
 
 /** Why a matching item doesn't reach agents here, as a clause that reads after "but". */
 const exclusionReason = (
@@ -36,25 +25,6 @@ const exclusionReason = (
     "retired-kind": "its kind was removed from this store",
   };
   return reasons[hit.exclusion];
-};
-
-export const hookSilenceWording = (hook: HookPayload, catalog: CatalogView | undefined): string | undefined => {
-  switch (hook.silence) {
-    case "unknown-context":
-      return "Tastebud can't tell where the agent is, so it sends nothing rather than guess.";
-    case "no-inject-kinds":
-      return "No kind in this store is sent with prompts.";
-    case "timed-out":
-      return `Finding matches took longer than ${catalog?.hook.budgetMs ?? 650} ms, so nothing was sent.`;
-    case "no-matches":
-      return "Nothing that may be sent here matches these words.";
-    case "recently-emitted":
-      return `Everything it would send was already sent within the last ${HOOK_REPEAT_WINDOW_TURNS} turns.`;
-    case "output-budget":
-      return `Nothing it would send fits in ${HOOK_OUTPUT_BUDGET_CHARS} characters.`;
-    case undefined:
-      return "";
-  }
 };
 
 type RecallReachedItem = Exclude<RecallExplainItem, { outcome: "excluded" }>;
@@ -77,7 +47,7 @@ export function recallExplanationLines(
     RECALL_SECTION_WORDING[item.section](item),
     matched === "global" ? "It applies everywhere." : `It applies in ${known.labelOf(matched)}.`,
     item.outcome === "injected"
-      ? "It is sent with a prompt whose words match, and agents can look it up."
+      ? "The recall judge sends it when the agent's next step needs it, and agents can look it up."
       : "Agents get it when they look up matching words; it is never sent with a prompt here.",
   ];
 }
@@ -95,20 +65,27 @@ export interface RecallOutcome {
 const placeWhy = (matched: string, known: KnownPlaces) =>
   matched === "global" ? "Applies everywhere" : `Applies in ${known.labelOf(matched)}`;
 
-export const sentOutcome = (matched: string, known: KnownPlaces): RecallOutcome => ({
-  tone: "sent",
-  why: placeWhy(matched, known),
-});
-
-/** Accepted and matched, but only there when an agent asks. */
-export const onRequestOutcome = (
+/**
+ * Accepted and in scope: an inject kind goes out when the recall judge picks it for what the agent is about
+ * to do, whatever the words; any other kind only when an agent asks.
+ */
+export const acceptedOutcome = (
   hit: Pick<RecallResult["accepted"][number], "kind" | "kindLabel" | "explanation">,
   catalog: CatalogView | undefined,
-  hookLimit: number,
-): RecallOutcome => ({ tone: "on-request", why: availableThroughRecallReason(hit, catalog, hookLimit) });
+  known: KnownPlaces,
+): RecallOutcome => {
+  if (hit.explanation.policy === "inject")
+    return {
+      tone: "sent",
+      label: "When picked",
+      why: `${placeWhy(hit.explanation.matchedPlace, known)}; sent when the judge picks it`,
+    };
+  const kind = findKindView(catalog, hit.kind);
+  return { tone: "on-request", why: `${capitalize(kind?.plural ?? hit.kindLabel)} are only given when an agent asks` };
+};
 
 /**
- * The prompt hook only ever sends accepted items; a rejection reaches an agent through Recall's lookup, which
+ * The hooks only ever send accepted items; a rejection reaches an agent through Recall's lookup, which
  * lists it as not accepted so the agent doesn't propose it again.
  */
 export const rejectionOutcome = (hit: Pick<RecallResult["rejected"][number], "reason">): RecallOutcome => ({
@@ -141,3 +118,22 @@ export const HISTORY_OUTCOME: RecallOutcome = {
 
 /** Applies where the agent stands, but these words didn't bring it up. No why: the chip says it, row after row. */
 export const UNMATCHED_OUTCOME: RecallOutcome = { tone: "not-matched" };
+
+/** What became of one judged pick, as a chip and the why. */
+export const loggedPickOutcome = (pick: RecallLoggedPick): RecallOutcome => {
+  switch (pick.outcome) {
+    case "delivered":
+      return { tone: "sent" };
+    case "stale":
+      return { tone: "not-sent", label: "Stale", why: "The context was compacted before it could be sent" };
+    case "discarded":
+      switch (pick.discardedBecause) {
+        case "already-delivered":
+          return { tone: "not-sent", label: "Already sent", why: "Already sent since the last compaction" };
+        case "output-budget":
+          return { tone: "held-back", why: "Didn't fit in what one hook may send" };
+        default:
+          return { tone: "not-sent", label: "Unsure", why: "The judge wasn't confident enough to send it" };
+      }
+  }
+};

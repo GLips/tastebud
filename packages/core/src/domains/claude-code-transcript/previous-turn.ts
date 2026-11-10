@@ -35,7 +35,7 @@ const NOT_OWNER_TURN_ORIGINS = new Set(["peer", "task_notification", "system", "
 /** User-role text Claude Code writes itself: command output, task notifications, interruptions. */
 const HARNESS_TEXT_PREFIXES = ["<local-command-", "<task-notification>", "[Request interrupted"];
 
-const userTextOf = (record: UserRecord): string =>
+export const userTextOf = (record: UserRecord): string =>
   typeof record.message.content === "string"
     ? record.message.content
     : record.message.content
@@ -47,7 +47,7 @@ const userTextOf = (record: UserRecord): string =>
  * Something the owner sent, as opposed to a tool result, a skill body, a compaction summary or a
  * notification, all of which Claude Code also records as `user`.
  */
-const isRealUserMessage = (record: TranscriptRecord): record is UserRecord => {
+export const isRealUserMessage = (record: TranscriptRecord): record is UserRecord => {
   if (record.type !== "user") return false;
   if (record.isSidechain === true || record.isMeta === true || record.isCompactSummary === true) return false;
   if (record.promptSource === "system" || NOT_OWNER_TURN_ORIGINS.has(record.turnOrigin ?? "")) return false;

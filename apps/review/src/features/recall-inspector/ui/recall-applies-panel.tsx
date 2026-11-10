@@ -11,11 +11,9 @@ import { rejectionOutcome } from "./recall-reasons.ts";
 
 export function RecallAppliesPanel({
   applies,
-  hookLimit,
   nowhere,
 }: {
   applies: RecallAppliesHere;
-  hookLimit: number;
   /** Standing nowhere in particular: only global items reach. */
   nowhere: boolean;
 }) {
@@ -35,7 +33,7 @@ export function RecallAppliesPanel({
             trailing={
               <RecallPolicyChip
                 policy={kind.recall}
-                about={`${describeKindDelivery(kind)}${kind.recall === "inject" ? ` At most ${hookLimit} go with one prompt.` : ""}`}
+                about={`${describeKindDelivery(kind)}${kind.recall === "inject" ? " The recall judge picks the ones the agent's next step needs." : ""}`}
               />
             }
             frame={{ kind: "heading" }}

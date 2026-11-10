@@ -111,17 +111,12 @@ describe("lifecycle", () => {
     const ideas = await runOperation(root, "list", { kind: ["idea"] }, inWeb);
     expect(ideas.derivations.map((row) => row.id)).toEqual([idea]);
 
-    const payload = await runOperation(root, "hook-preview", { prompt: "make the checkout forms shorter" }, inWeb);
-    expect(payload.items).toHaveLength(2);
-    expect(payload.items.every((item) => item.kind === "belief")).toBe(true);
-    expect(payload.additionalContext).toContain("Keep checkout forms short (belief");
-    // Rejected derivations stay out of the hook; recall still shows them on request.
-    expect(payload.additionalContext).not.toContain("coupon");
+    // Where the context is unknown the judge is shown nothing, so no model runs.
     const unknown = await runOperation(root, "hook-preview", { prompt: "checkout forms" }, unknownCaller);
-    expect([unknown.silence, unknown.hookOutput]).toEqual(["unknown-context", undefined]);
+    expect([unknown.beliefs, unknown.judged]).toEqual([[], undefined]);
   });
 
-  test("recall-explain agrees with recall and the hook on every item, wherever it is asked", async () => {
+  test("recall-explain agrees with recall on every item, wherever it is asked", async () => {
     const { root, inWeb, inBilling } = await makeAcmeWorld();
     const memory = await captureOwnerWords(root, inWeb, "Checkout forms must stay short.");
     const quote = await captureOwnerWords(root, inWeb, "Our buyers abandon long checkout forms.", "call-quote");
@@ -146,14 +141,12 @@ describe("lifecycle", () => {
 
     // Whatever recall returns or leaves out for a prompt, explain says the same of it.
     const recall = await runOperation(root, "recall", { query: "checkout forms" }, inWeb);
-    const hook = await runOperation(root, "hook-preview", { prompt: "checkout forms" }, inWeb);
-    expect([recall.accepted.length, recall.excluded.length, hook.items.length]).toEqual([2, 2, 1]);
+    expect([recall.accepted.length, recall.excluded.length]).toEqual([2, 2]);
     const explainAll = (ids: ReadonlyArray<string>) => Promise.all(ids.map((id) => explain(id, inWeb)));
     expect(await explainAll(recall.accepted.map((hit) => hit.id))).toEqual(
       recall.accepted.map((hit) => (hit.kind === "belief" ? "injected" : "recalled")),
     );
     expect(await explainAll(recall.excluded.map((hit) => hit.id))).toEqual(recall.excluded.map((hit) => hit.exclusion));
-    expect(await explainAll(hook.items.map((item) => item.id))).toEqual(hook.items.map(() => "injected"));
 
     // Found by text, matches come best first, in the order `list` ranks the same words.
     const byText = await runOperation(root, "recall-explain", { text: "abandon long checkout forms" }, inWeb);
