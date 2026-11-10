@@ -89,7 +89,8 @@ export const planRepointRevisions = Effect.fn("proposals.planRepointRevisions")(
   for (const target of targets) {
     const kind = findDerivedKind(catalog, target.kind);
     if (kind === undefined) continue;
-    const scopePlaces = scopePlacesOf(derivationStateOf(snapshot, target).effectiveScope);
+    const targetState = derivationStateOf(snapshot, target);
+    const scopePlaces = scopePlacesOf(targetState.effectiveScope);
     const keptPlaces = scopePlaces.filter((place) => place !== from);
     const places = [...new Set(scopePlaces.map((place) => (place === from ? to : place)))];
     const scopeKey = scopeGroupKey({ scope: "places", places });
@@ -143,6 +144,7 @@ export const planRepointRevisions = Effect.fn("proposals.planRepointRevisions")(
       schema_version: SCHEMA_VERSION,
       kind: target.kind,
       statement: target.statement,
+      ...(targetState.effectiveTrigger !== undefined && { trigger: targetState.effectiveTrigger }),
       scope: "places",
       places,
       scope_source: "explicit",

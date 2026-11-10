@@ -16,6 +16,16 @@ const formatThread = (thread: ReadonlyArray<ThreadEntryRecord>) =>
 
 const block = (title: string, lines: ReadonlyArray<string>) => (lines.length === 0 ? [] : ["", title, ...lines]);
 
+const triggerLines = (view: DerivationView) => {
+  const proposed = view.derivation.trigger;
+  if (view.trigger === undefined) return [];
+  if (view.trigger === proposed) return [`  trigger: ${view.trigger}`];
+  return [
+    `  trigger: ${view.trigger} (set by the owner)`,
+    ...(proposed === undefined ? [] : [`  proposed trigger: ${proposed}`]),
+  ];
+};
+
 const renderDerivationViewText = (view: DerivationView) => {
   const { derivation } = view;
   const proposedScope = `${formatScopeLabel(view.proposedScope)}${view.scopeSource === "defaulted" ? " (defaulted from the proposer's context)" : ""}`;
@@ -23,6 +33,7 @@ const renderDerivationViewText = (view: DerivationView) => {
   return [
     `${view.kindLabel} ${derivation.id}${view.retired ? " (retired kind)" : ""}`,
     `  ${derivation.statement}`,
+    ...triggerLines(view),
     `  status: ${view.status}${view.decidedAt === undefined ? "" : ` (${view.decidedAt.slice(0, 10)})`}${view.reason === undefined ? "" : `, reason: ${view.reason}`}`,
     `  scope: ${proposedScope}`,
     ...(scopeChanged ? [`  effective scope: ${formatScopeLabel(view.effectiveScope)} (set by the owner)`] : []),
@@ -54,6 +65,7 @@ const renderDerivationViewText = (view: DerivationView) => {
           (decision.scope === undefined
             ? ""
             : ` with scope ${decision.scope === "global" ? "global" : (decision.places ?? []).join(", ")}`) +
+          (decision.trigger === undefined ? "" : `, trigger: ${decision.trigger}`) +
           (decision.reason === undefined ? "" : `: ${decision.reason}`),
       ),
     ),

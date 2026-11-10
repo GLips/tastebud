@@ -93,6 +93,10 @@ export const proposeCommand = Command.make(
   {
     kind: Flag.String("kind").pipe(Flag.withDescription("Derived kind, e.g. belief (see `tastebud catalog`)")),
     statement: Flag.String("statement").pipe(Flag.withDescription("The derivation, one line")),
+    trigger: optionalTextFlag(
+      "trigger",
+      'Kinds the hook injects: the moment it applies, one line ("before writing a migration")',
+    ),
     supports: Flag.String("supports").pipe(
       Flag.atLeast(1),
       Flag.withDescription(
@@ -137,12 +141,35 @@ export const proposeCommand = Command.make(
   Command.withExamples([
     {
       command:
-        'tastebud propose --kind belief --statement "Use named exports only" --supports 0f3a9c1e --reasoning "They said so twice" --by claude-code/2.x',
+        'tastebud propose --kind belief --statement "Use named exports only" --trigger "when adding or changing an export" --supports 0f3a9c1e --reasoning "They said so twice" --by claude-code/2.x',
       description: "Scope defaults to this repo's root",
     },
     {
       command: 'tastebud propose … --despite 7b21e0aa --despite-case "They asked again after the rejection"',
       description: "Re-propose past a near repeat",
+    },
+  ]),
+);
+
+export const proposeTriggerCommand = Command.make(
+  "propose-trigger",
+  {
+    ref: Argument.String("ref").pipe(Argument.withDescription("An accepted derivation of a kind the hook injects")),
+    trigger: Flag.String("trigger").pipe(
+      Flag.withDescription('The moment it applies, one line ("when/before/after …")'),
+    ),
+    by: actorFlag,
+    json: jsonFlag,
+    store: storeFlag,
+  },
+  ({ ref, trigger, by, json, store }) =>
+    runCliOperation("propose-trigger", { ref, trigger }, { store, json, actor: by }),
+).pipe(
+  describedAs("propose-trigger"),
+  Command.withExamples([
+    {
+      command: 'tastebud propose-trigger 7b21e0aa --trigger "before adding a default export" --by claude-code/2.x',
+      description: "Backfill one accepted belief's trigger; the owner ratifies the revision",
     },
   ]),
 );

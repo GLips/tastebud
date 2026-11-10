@@ -1,6 +1,6 @@
 /**
- * A derivation's properties as labelled rows, Linear-style: where it applies (editable while it can be
- * decided), who it is about, when it was proposed and by whom, its kind and its id. They sit under
+ * A derivation's properties as labelled rows, Linear-style: where it applies and, for injected kinds,
+ * when (both editable while it can be decided), who it is about, when it was proposed and by whom, its kind and its id. They sit under
  * the state in the page's rail, which says who decided it and when, so neither repeats the other.
  */
 import { Text, Tooltip } from "@mantine/core";
@@ -28,16 +28,20 @@ export function DerivationProperties({
   kind,
   owner,
   scope,
+  trigger,
 }: {
   view: DerivationView;
   kind: DerivedKindView | undefined;
   owner: string;
   /** The Scope value: the picker while it can be decided, chips otherwise. */
   scope: ReactNode;
+  /** The Trigger value, for kinds the hook injects; absent for the rest. */
+  trigger?: ReactNode;
 }) {
   return (
     <FactList>
       <FactRow label="Scope">{scope}</FactRow>
+      {trigger !== undefined && <FactRow label="Trigger">{trigger}</FactRow>}
       {otherSubjectOf(view, owner) !== undefined && (
         <FactRow label="About">
           <SubjectChip summary={view} owner={owner} nameOnly />

@@ -32,6 +32,8 @@ export const DerivationSummarySchema = Schema.Struct({
   /** What recall, the repeat check, grouping and the audit use. */
   effectiveScope: DerivationScopeSchema,
   scopeSource: Schema.Literals(SCOPE_SOURCES),
+  /** The effective trigger: the latest accept's, else the proposed one. What the recall judge reads. */
+  trigger: Schema.optionalKey(Schema.String),
   subject: Schema.optionalKey(Schema.String),
   /**
    * How the subject account is named in its newest source's `said_by_label`. Absent for `owner` and for an

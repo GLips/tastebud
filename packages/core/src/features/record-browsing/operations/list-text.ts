@@ -10,6 +10,7 @@ export const renderListText = (result: ListRecordsResult) =>
       result.derivations.map(
         (row) =>
           `- ${formatDerivationSummary(row)}  ${formatScopeBraces(row)}` +
+          (row.trigger === undefined ? "" : `\n    trigger: ${row.trigger}`) +
           (row.replacedBy === undefined ? "" : `\n    replaced by ${row.replacedBy.id}`) +
           (row.threadCount === 0 ? "" : `\n    ${row.threadCount} thread entries`),
       ),

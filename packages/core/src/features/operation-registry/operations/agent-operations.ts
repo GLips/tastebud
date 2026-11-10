@@ -30,6 +30,8 @@ import {
   ProposalResultSchema,
   proposeDerivation,
   ProposeDerivationInput,
+  proposeDerivationTrigger,
+  ProposeTriggerInput,
   renderProposeText,
   renderRepointPreviewText,
   renderRepointText,
@@ -153,6 +155,17 @@ export const AGENT_TASTE_OPERATIONS = {
     input: ProposeDerivationInput,
     output: ProposalResultSchema,
     run: proposeDerivation,
+    renderText: renderProposeText,
+  }),
+  "propose-trigger": declareTasteOperation({
+    name: "propose-trigger",
+    audience: "agent",
+    kind: "command",
+    description:
+      "The trigger backfill: propose a revision of an accepted belief (or other kind the hook injects) that only adds or changes its trigger, for the owner to ratify.",
+    input: ProposeTriggerInput,
+    output: ProposalResultSchema,
+    run: proposeDerivationTrigger,
     renderText: renderProposeText,
   }),
   recall: declareTasteOperation({

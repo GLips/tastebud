@@ -9,6 +9,7 @@ export {
   resolveDespiteRefs,
 } from "./operations/propose.ts";
 export type { DerivationProposalAuthorship, DerivationProposalParts } from "./operations/propose.ts";
+export { ProposeTriggerInput, proposeDerivationTrigger } from "./operations/propose-trigger.ts";
 export { RepointPreviewResultSchema, previewTastePlaceRepoint } from "./operations/repoint-preview.ts";
 export type { RepointPreviewResult } from "./operations/repoint-preview.ts";
 export {

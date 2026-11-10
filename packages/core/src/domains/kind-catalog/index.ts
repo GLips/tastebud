@@ -10,6 +10,7 @@ export {
   requireLiveDerivedKind,
   requireSourceKind,
   selectRecallKinds,
+  triggerKindProblem,
 } from "./kind-catalog.ts";
 export type { DerivedKindDefinition, SourceKindDefinition, TasteCatalog } from "./kind-catalog.ts";
 export { BELIEF_PROPOSAL_PROMPT } from "./kind-prompts.ts";

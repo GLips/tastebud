@@ -9,6 +9,7 @@ import {
   BUILT_IN_BELIEF_KIND,
   type DerivedKindDefinition,
   requireDerivedKind,
+  triggerKindProblem,
 } from "#core/domains/kind-catalog/index.ts";
 import { type DerivationScope, repoRootPlace, scopePlacesOf, type TasteContext } from "#core/domains/places/index.ts";
 import {
@@ -40,6 +41,9 @@ import { NearRepeat, ScopeRequired } from "../errors.ts";
 export const ProposeDerivationInput = Schema.Struct({
   kind: TrimmedText.annotate({ description: "Derived kind, e.g. belief" }),
   statement: TrimmedText.annotate({ description: "One line" }),
+  trigger: OptionalTrimmedText.annotate({
+    description: 'Inject kinds: the moment it applies, one line ("when/before/after …")',
+  }),
   supports: TrimmedTextList.annotate({
     description: "Refs it rests on: at least one source of a kind this kind cites; derivations too",
   }),
@@ -188,6 +192,7 @@ export const resolveDespiteRefs = Effect.fn("proposals.resolveDespiteRefs")(func
 
 /** What a new derivation records beyond the parts `checkDerivationProposal` judges. */
 export interface DerivationProposalAuthorship {
+  readonly trigger: string | undefined;
   readonly scopeSource: ScopeSource;
   readonly subject: string | undefined;
   readonly proposedBy: string;
@@ -205,7 +210,9 @@ export const appendDerivationProposal = Effect.fn("proposals.appendDerivationPro
   const store = yield* TasteStore;
   const repeat = yield* checkDerivationProposal(view, kind, parts);
   const { scope, supports, contradicts, supersedes, despite } = parts;
-  const { subject, despiteCase } = authorship;
+  const { subject, despiteCase, trigger } = authorship;
+  const triggerProblem = triggerKindProblem(kind, trigger);
+  if (triggerProblem !== undefined) return yield* new InvalidTasteInput({ problems: [triggerProblem] });
   const stamp = yield* stampNewRecord;
   const derivation: DerivationRecord = {
     id: stamp.id,
@@ -213,6 +220,7 @@ export const appendDerivationProposal = Effect.fn("proposals.appendDerivationPro
     schema_version: SCHEMA_VERSION,
     kind: kind.key,
     statement: parts.statement,
+    ...(trigger !== undefined && { trigger }),
     scope: scope.scope,
     ...(scope.scope === "places" && { places: scopePlacesOf(scope) }),
     scope_source: authorship.scopeSource,
@@ -257,6 +265,7 @@ export const proposeDerivation = Effect.fn("proposals.proposeDerivation")(functi
     kind,
     { statement: input.statement, scope, supports, contradicts, supersedes, despite },
     {
+      trigger: input.trigger,
       scopeSource,
       subject: input.subject ?? (kind.key === BUILT_IN_BELIEF_KIND ? OWNER_SUBJECT : undefined),
       proposedBy,

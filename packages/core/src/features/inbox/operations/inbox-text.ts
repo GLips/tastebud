@@ -14,6 +14,7 @@ export const renderInboxText = (result: InboxResult) =>
             group.cards.map(
               (card) =>
                 `- ${card.derivation.statement}  [${card.derivation.id}]` +
+                (card.derivation.trigger === undefined ? "" : `\n    trigger: ${card.derivation.trigger}`) +
                 (card.needsAcknowledgement.length === 0
                   ? ""
                   : `\n    ${card.needsAcknowledgement.length} near repeats to acknowledge`),

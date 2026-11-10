@@ -20,7 +20,13 @@ export {
   reviewUrlCommand,
   showCommand,
 } from "./controllers/query-commands.ts";
-export { captureCommand, proposeCommand, repointCommand, threadReplyCommand } from "./controllers/write-commands.ts";
+export {
+  captureCommand,
+  proposeCommand,
+  proposeTriggerCommand,
+  repointCommand,
+  threadReplyCommand,
+} from "./controllers/write-commands.ts";
 export { transcriptCandidatesCommand } from "./controllers/transcript-commands.ts";
 export { catchUpCommand, catchUpDoneCommand } from "./controllers/catch-up-commands.ts";
 export { hookCommand, mcpCommand } from "./controllers/hook-commands.ts";
