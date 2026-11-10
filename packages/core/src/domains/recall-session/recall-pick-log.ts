@@ -15,13 +15,13 @@ export const RECALL_PICK_LOG_LIMIT = 500;
  * since, or the session ended). `delivered`: sent to the agent. `stale`: the context was compacted
  * before they could be sent. `discarded`: held back, see the reason.
  */
-export const RecallPickOutcomeSchema = Schema.Literals(["waiting", "delivered", "stale", "discarded"]);
+const RecallPickOutcomeSchema = Schema.Literals(["waiting", "delivered", "stale", "discarded"]);
 export type RecallPickOutcome = typeof RecallPickOutcomeSchema.Type;
 
-export const RecallPickDiscardReasonSchema = Schema.Literals(["below-threshold", "output-budget"]);
+const RecallPickDiscardReasonSchema = Schema.Literals(["below-threshold", "output-budget"]);
 export type RecallPickDiscardReason = typeof RecallPickDiscardReasonSchema.Type;
 
-export const RecallLoggedPickSchema = Schema.Struct({
+const RecallLoggedPickSchema = Schema.Struct({
   ...RecallJudgePickSchema.fields,
   outcome: RecallPickOutcomeSchema,
   /** Present exactly when `outcome` is `discarded`. */
@@ -30,7 +30,7 @@ export const RecallLoggedPickSchema = Schema.Struct({
 export type RecallLoggedPick = typeof RecallLoggedPickSchema.Type;
 
 /** What started the run: the owner's prompt, or the tool calls the agent made after it. */
-export const RecallJudgeTriggerSchema = Schema.Literals(["prompt", "tool-calls"]);
+const RecallJudgeTriggerSchema = Schema.Literals(["prompt", "tool-calls"]);
 export type RecallJudgeTrigger = typeof RecallJudgeTriggerSchema.Type;
 
 const logBase = {
@@ -39,7 +39,7 @@ const logBase = {
   requestId: Schema.String,
 };
 
-export const RecallJudgedPickLogRecordSchema = Schema.Struct({
+const RecallJudgedPickLogRecordSchema = Schema.Struct({
   ...logBase,
   type: Schema.Literal("judged"),
   trigger: RecallJudgeTriggerSchema,
@@ -50,7 +50,7 @@ export const RecallJudgedPickLogRecordSchema = Schema.Struct({
 export type RecallJudgedPickLogRecord = typeof RecallJudgedPickLogRecordSchema.Type;
 
 /** `tag` is the failure's `_tag`, `message` its sentence. */
-export const RecallJudgeFailedPickLogRecordSchema = Schema.Struct({
+const RecallJudgeFailedPickLogRecordSchema = Schema.Struct({
   ...logBase,
   type: Schema.Literal("judge-failed"),
   trigger: RecallJudgeTriggerSchema,
@@ -69,7 +69,7 @@ export const RecallDeliveryOutcomeSchema = Schema.Literals(["delivered", "stale"
 export type RecallDeliveryOutcome = typeof RecallDeliveryOutcomeSchema.Type;
 
 /** What became of one run's waiting picks, all together: a session delivers a run's picks at once. */
-export const RecallDeliveryPickLogLineSchema = Schema.Struct({
+const RecallDeliveryPickLogLineSchema = Schema.Struct({
   ...logBase,
   type: Schema.Literal("delivery"),
   outcome: RecallDeliveryOutcomeSchema,

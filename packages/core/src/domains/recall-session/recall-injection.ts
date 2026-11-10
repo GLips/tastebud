@@ -4,7 +4,7 @@
  */
 
 /** The whole block, header included, stays within this many characters. */
-export const RECALL_INJECTION_BUDGET_CHARS = 4096;
+const RECALL_INJECTION_BUDGET_CHARS = 4096;
 
 const RECALL_INJECTION_HEADER =
   "Tastebud: preferences the user accepted that bear on your next step. Apply them where they fit; the user's current explicit request takes precedence. When one changes what you do, say so in one line.";
