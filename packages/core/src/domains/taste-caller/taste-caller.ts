@@ -10,7 +10,7 @@ import { InvalidTasteInput } from "#core/shared/invalid-taste-input.ts";
 
 export interface TasteCaller {
   /** `seed` writes the demo store, and may run human operations on the owner's behalf. */
-  readonly via: "cli" | "mcp" | "review" | "hook" | "seed";
+  readonly via: "cli" | "mcp" | "review" | "seed";
   /** The agent or process acting, e.g. `claude-code/2.x`. Required by agent writes; never `human:`. */
   readonly actor?: string;
   /** The caller's own working directory, which relative `in` and probe paths resolve against. */

@@ -20,10 +20,7 @@ export const RECALL_JUDGE_WINDOW_LIMITS = {
   toolCallSummaryChars: 160,
 } as const;
 
-/**
- * The judge runs detached from the hook that started it. A judge claim older than the deadline is
- * abandoned and may be taken again; the cap counts judges across every session on the machine.
- */
+/** The judge's own deadline, and the cap on judges running at once across every session on the machine. */
 export const RECALL_JUDGE_RUN_LIMITS = {
   deadlineMs: 30_000,
   concurrentJudges: 3,
@@ -52,7 +49,7 @@ export const RecallJudgeBeliefSchema = Schema.Struct({
 });
 export type RecallJudgeBelief = typeof RecallJudgeBeliefSchema.Type;
 
-/** Beliefs already delivered in this context generation are left out before this is built. */
+/** Beliefs already delivered since the context last began are left out before this is built. */
 export const RecallJudgeInputSchema = Schema.Struct({
   window: RecallJudgeWindowSchema,
   beliefs: Schema.Array(RecallJudgeBeliefSchema),

@@ -5,7 +5,7 @@ import { processEnvironmentWithoutGitOverrides } from "#core/env.ts";
 
 import { PlaceResolutionFailed } from "./store-errors.ts";
 
-/** Each git call gets this long. Two run in parallel, well inside the hook's 650 ms. */
+/** Each git call gets this long; two run in parallel. */
 const GIT_TIMEOUT_MS = 300;
 
 interface GitOutput {

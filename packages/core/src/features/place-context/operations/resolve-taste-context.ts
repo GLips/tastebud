@@ -87,7 +87,7 @@ export interface TasteContextRequest {
   readonly in?: string | undefined;
   /** Places taken as given (`--at`, repeatable): where the caller is, never where a proposal applies. */
   readonly at?: ReadonlyArray<string> | undefined;
-  /** The CLI's `process.cwd()`, or the hook's JSON `cwd`. MCP never passes its own process cwd. */
+  /** The CLI's `process.cwd()`. MCP never passes its own process cwd. */
   readonly cwd?: string | undefined;
   /** The MCP client's roots. Exactly one `file://` root becomes the cwd. */
   readonly mcpRoots?: ReadonlyArray<string> | undefined;
