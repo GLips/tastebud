@@ -89,8 +89,8 @@ test("hook log decodes both record types across sessions, newest first, a delive
     requestId: "r2",
     trigger: "tool-calls",
     type: "judge-failed",
-    tag: "RecallJudgeTimedOut",
-    message: "The recall judge gave no answer within 30 seconds.",
+    tag: "HeadlessClaudeTimedOut",
+    message: "The headless claude run gave no answer within 30 seconds.",
   };
   const delivered = { v: 1, at: "2026-11-09T10:00:20Z", requestId: "r1", type: "delivery", outcome: "delivered" };
   writeStoreFile(

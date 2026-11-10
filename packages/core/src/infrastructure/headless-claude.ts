@@ -12,13 +12,13 @@ import { join } from "node:path";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
 
 import { processEnvironment } from "#core/env.ts";
-import {
-  RecallJudgeOutputInvalid,
-  RecallJudgeRunFailed,
-  RecallJudgeTimedOut,
-} from "#core/shared/recall-judge-failures.ts";
 
 import { claimFileAgeMs, isClaimHolderDead, releaseClaimFile, tryCreateClaimFile } from "./claim-files.ts";
+import {
+  HeadlessClaudeOutputInvalid,
+  HeadlessClaudeRunFailed,
+  HeadlessClaudeTimedOut,
+} from "./headless-claude-errors.ts";
 
 /**
  * Verified on Claude Code 2.1.321: with these no hook fires and no Tastebud text reaches the model.
@@ -94,7 +94,7 @@ const takeSlot = (slots: HeadlessClaudeRequest["slots"], deadlineMs: number) => 
       }
       return undefined;
     },
-    catch: (error) => new RecallJudgeRunFailed({ problem: `couldn't take a judge slot: ${String(error)}` }),
+    catch: (error) => new HeadlessClaudeRunFailed({ problem: `couldn't take a slot: ${String(error)}` }),
   });
   const waitForSlot = Effect.gen(function* () {
     let path = yield* attempt;
@@ -135,7 +135,7 @@ const spawnClaude = (request: HeadlessClaudeRequest) =>
           stdout: "pipe",
           stderr: "pipe",
         }),
-      catch: (error) => new RecallJudgeRunFailed({ problem: `couldn't start claude: ${String(error)}` }),
+      catch: (error) => new HeadlessClaudeRunFailed({ problem: `couldn't start claude: ${String(error)}` }),
     }),
     (child) =>
       Effect.sync(() => {
@@ -150,23 +150,23 @@ const runOnce = <A>(request: HeadlessClaudeRequest, answerSchema: Schema.Decoder
     const child = yield* spawnClaude(request);
     const [stdout, stderr, exitCode] = yield* Effect.tryPromise({
       try: () => Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]),
-      catch: (error) => new RecallJudgeRunFailed({ problem: String(error) }),
+      catch: (error) => new HeadlessClaudeRunFailed({ problem: String(error) }),
     });
     const durationMs = (yield* Clock.currentTimeMillis) - startedAt;
     const envelope = decodeClaudePrintEnvelope(stdout);
     if (Option.isNone(envelope))
-      return yield* new RecallJudgeRunFailed({
+      return yield* new HeadlessClaudeRunFailed({
         problem: `claude exited ${exitCode} without a readable result: ${clipProblem(stderr || stdout)}`,
       });
     const answer = envelope.value;
     if (answer.is_error)
-      return yield* new RecallJudgeRunFailed({
+      return yield* new HeadlessClaudeRunFailed({
         problem: `${answer.subtype ?? "error"}: ${clipProblem(answer.result ?? stderr)}`,
       });
     if (answer.structured_output === undefined)
-      return yield* new RecallJudgeOutputInvalid({ problem: "claude returned no structured output" });
+      return yield* new HeadlessClaudeOutputInvalid({ problem: "claude returned no structured output" });
     const decoded = yield* Schema.decodeEffect(answerSchema)(answer.structured_output).pipe(
-      Effect.mapError((error) => new RecallJudgeOutputInvalid({ problem: error.message })),
+      Effect.mapError((error) => new HeadlessClaudeOutputInvalid({ problem: error.message })),
     );
     const usage = answer.usage ?? {};
     return {
@@ -189,6 +189,6 @@ export const runHeadlessClaude = <A>(request: HeadlessClaudeRequest, answerSchem
   runOnce(request, answerSchema).pipe(
     Effect.timeoutOrElse({
       duration: Duration.millis(request.deadlineMs),
-      orElse: () => Effect.fail(new RecallJudgeTimedOut({ deadlineMs: request.deadlineMs })),
+      orElse: () => Effect.fail(new HeadlessClaudeTimedOut({ deadlineMs: request.deadlineMs })),
     }),
   );

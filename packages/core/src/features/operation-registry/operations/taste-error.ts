@@ -14,6 +14,11 @@ import type {
   TranscriptReferenceUnresolved,
 } from "#core/infrastructure/claude-code-transcript-errors.ts";
 import type {
+  HeadlessClaudeOutputInvalid,
+  HeadlessClaudeRunFailed,
+  HeadlessClaudeTimedOut,
+} from "#core/infrastructure/headless-claude-errors.ts";
+import type {
   InvalidConfig,
   PlaceResolutionFailed,
   StoreLockTimeout,
@@ -23,11 +28,6 @@ import type {
 } from "#core/infrastructure/store-errors.ts";
 import type { CorruptRecordFile } from "#core/shared/corrupt-record-file.ts";
 import type { InvalidTasteInput } from "#core/shared/invalid-taste-input.ts";
-import type {
-  RecallJudgeOutputInvalid,
-  RecallJudgeRunFailed,
-  RecallJudgeTimedOut,
-} from "#core/shared/recall-judge-failures.ts";
 
 import type { OperationNotAllowed } from "../errors.ts";
 
@@ -60,6 +60,6 @@ export type TasteError =
   | TranscriptMessageIneligible
   | TranscriptQuoteNotFound
   | TranscriptFieldConflict
-  | RecallJudgeRunFailed
-  | RecallJudgeTimedOut
-  | RecallJudgeOutputInvalid;
+  | HeadlessClaudeRunFailed
+  | HeadlessClaudeTimedOut
+  | HeadlessClaudeOutputInvalid;

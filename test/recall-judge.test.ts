@@ -83,7 +83,7 @@ test("a judge past its deadline fails as timed out and its claude process is kil
 
   const failure = await Effect.runPromise(Effect.flip(judge(root, "hang", capture, 1_500)));
 
-  expect(failure._tag).toBe("RecallJudgeTimedOut");
+  expect(failure._tag).toBe("HeadlessClaudeTimedOut");
   const pid = Number(readFileSync(capture, "utf8"));
   await Bun.sleep(100);
   expect(isAlive(pid)).toBe(false);
@@ -97,7 +97,7 @@ test("judges wait for one of three machine-wide slots, and a dead holder's slot 
   const capture = join(root, "capture.json");
 
   const blocked = await Effect.runPromise(Effect.flip(judge(root, "answer", capture, 800)));
-  expect(blocked._tag).toBe("RecallJudgeTimedOut");
+  expect(blocked._tag).toBe("HeadlessClaudeTimedOut");
   expect(existsSync(capture)).toBe(false);
 
   const exited = Bun.spawnSync([process.execPath, "-e", "0"]);
