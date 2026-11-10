@@ -119,10 +119,11 @@ test("the plugin's MCP server and hooks run commands the CLI has", () => {
   const warmUp = hooks.SessionStart[0]?.hooks[0];
   expect(warmUp?.command).toStartWith('"${CLAUDE_PLUGIN_ROOT}/bin/tastebud" --version >/dev/null');
   expect(warmUp?.async).toBe(true);
-  // The mod runs these two; their flags are what it passes.
-  const mod = readText(join(PLUGIN, "hooks", modules[0] ?? ""));
+  // The mod runs these two from its session memory; their flags are what it passes.
+  expect(modules).toEqual(["./judged-recall.ts"]);
+  const session = readText(join(PLUGIN, "hooks", "judged-recall-session.ts"));
   for (const flag of ['"judge"', '"delivery"', '"--session"', '"--in"', '"--prompt"', '"--exclude"', '"--request"'])
-    expect(mod).toContain(flag);
+    expect(session).toContain(flag);
   for (const args of [
     ["mcp", "--help"],
     ["hook", "judge", "--help"],

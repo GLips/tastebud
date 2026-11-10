@@ -66,7 +66,8 @@ test("hook judge hands over the confident picks as one block, leaves excluded be
   const { capture, env } = fakeClaudeEnv();
   const judgeArgs = ["hook", "judge", "--session", "s-1", "--in", repo, "--exclude", sent, "--transcript", transcript];
 
-  const judged = await runTastebud(store, repo, [...judgeArgs, "--prompt", "rename them all", "--json"], env);
+  // The mod hands the prompt over on stdin.
+  const judged = await runTastebud(store, repo, [...judgeArgs, "--prompt", "-", "--json"], env, "rename them all");
   expect(judged.exitCode).toBe(0);
   const result = decodeJudged(judged.stdout);
   const seen = decodeCapture(readFileSync(capture, "utf8")).prompt;

@@ -345,7 +345,7 @@ A resolver can't prove that a place will never come back, so the audit only comp
 
 - **`tastebud hook judge`** is judged recall for one live session.
   - It takes `--session`, `--in` (the session's cwd), `--prompt` (the message just sent, which the transcript may not
-    hold yet), repeatable `--exclude` (beliefs already sent in this context) and `--transcript` (default: the
+    hold yet; `-` reads it from stdin, which keeps it out of `ps`), repeatable `--exclude` (beliefs already sent in this context) and `--transcript` (default: the
     session's own), and resolves context from `--in`.
   - It sends only accepted derivations of `inject` kinds, in 4 KiB. Which ones is the recall judge's call (below); it
     does no matching of its own.
@@ -362,7 +362,8 @@ A resolver can't prove that a place will never come back, so the audit only comp
   - It answers with the agent's next step in one sentence, then picks, each with a confidence and a reason. A pick at
     0.35 or above is sent; the rest are logged as held back.
   - The prompt carries 7 worked examples from the owner's mined corrections, committed as a data file.
-  - **Delivery** is the plugin's hooks module's (`plugins/tastebud/hooks/judged-recall.ts`): it runs the judge in the background after each owner message and every tenth
+  - **Delivery** is the plugin's hooks module's (`plugins/tastebud/hooks/judged-recall.ts`, its session memory in
+    `judged-recall-session.ts`): it runs the judge in the background after each owner message and every tenth
     tool call, and delivers its picks at the agent's next step, so a reply never waits on it. A belief delivered since
     the last compaction is not sent again, nor shown to the judge. The block asks the agent to say in one line when a
     belief changed what it did.

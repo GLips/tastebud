@@ -83,11 +83,12 @@ export const runTastebud = async (
   cwd: string,
   args: ReadonlyArray<string>,
   env: Readonly<Record<string, string>> = tastebudProcessEnv({}),
+  stdin?: string,
 ) => {
   const child = Bun.spawn([...TASTEBUD_COMMAND_LINE, ...args], {
     cwd,
     env: { ...env, TASTEBUD_STORE: store },
-    stdin: "ignore",
+    stdin: stdin === undefined ? "ignore" : new Blob([stdin]),
     stdout: "pipe",
     stderr: "pipe",
   });
