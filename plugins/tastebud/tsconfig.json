@@ -1,0 +1,8 @@
+{
+  // The mod: its hooks module types itself against `claude-code`, the declaration the installed Claude
+  // Code writes (scripts/write-claude-code-types.ts, run by `bun run check`). `types: []` keeps Bun's and
+  // Node's globals out: a hooks module has neither. Its own tsconfig also stops the engine writing one.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": [] },
+  "include": ["hooks", "../../node_modules/.cache/claude-code-types/claude-code.d.ts"]
+}

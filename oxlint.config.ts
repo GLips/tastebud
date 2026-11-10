@@ -908,24 +908,6 @@ export default defineConfig({
         "react/no-deriving-state-in-effects": "off",
       },
     },
-
-    // ── the Claude Code mod: types that exist only inside a session ─────────
-    //
-    // The plugin's hooks module types itself against `claude-code`, which no package
-    // provides: Claude Code writes that declaration beside a mod it loads. Here it
-    // resolves to nothing, so every engine value reads as `any` and only these five
-    // rules have anything to say about that. The module is wiring alone: its logic is
-    // `judged-recall-session.ts`, typed without the engine and linted in full.
-    {
-      files: ["plugins/tastebud/hooks/judged-recall.ts"],
-      rules: {
-        "typescript/no-unsafe-argument": "off",
-        "typescript/no-unsafe-assignment": "off",
-        "typescript/no-unsafe-call": "off",
-        "typescript/no-unsafe-member-access": "off",
-        "typescript/no-unsafe-return": "off",
-      },
-    },
   ],
 });
 

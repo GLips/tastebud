@@ -16,7 +16,7 @@
     "check": "bun scripts/check.ts",
     "check:rules": "./lint/with-real-node.sh --test --test-isolation=none 'lint/**/*.test.ts'",
     "check:structural": "./lint/with-real-node.sh lint/structural/check-structure.ts",
-    "lint": "oxlint .",
+    "lint": "bun scripts/write-claude-code-types.ts && oxlint .",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "knip": "knip --no-progress",

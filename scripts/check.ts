@@ -2,10 +2,12 @@ import { fileURLToPath } from "node:url";
 
 import getEffectTscPath from "@effect/tsgo/lib/getExePath";
 
+import { ensureClaudeCodeTypes } from "./write-claude-code-types.ts";
+
 /**
  * The gate: every check at once, each step's output printed whole when it ends. A failure in any
- * step fails the run after all of them have reported. It builds the review UI first, which
- * `tastebud review`'s test serves.
+ * step fails the run after all have reported. First it writes the mod's `claude-code` declaration
+ * and builds the review UI `tastebud review`'s test serves.
  *
  *   bun scripts/check.ts             every step (`bun run check`)
  *   bun scripts/check.ts typecheck   the typecheck steps alone (`bun run typecheck`)
@@ -23,6 +25,7 @@ const typecheckPrograms = [
   "lint/oxlint",
   "lint/policy",
   "lint/structural",
+  "plugins/tastebud",
 ];
 
 // @effect/tsgo's compiler type-checks and reports the Effect language-service diagnostics in one
@@ -55,6 +58,7 @@ if (selection !== undefined && selection !== "typecheck")
 const steps = selection === "typecheck" ? typecheckSteps : [...typecheckSteps, ...otherSteps];
 
 const started = performance.now();
+ensureClaudeCodeTypes();
 if (selection === undefined) {
   const build = Bun.spawnSync(["bun", "run", "build:review"], { cwd: root, stdout: "pipe", stderr: "pipe" });
   if (build.exitCode !== 0) {
