@@ -395,6 +395,20 @@ describe("lifecycle", () => {
     await decide(root, { ref: narrow.id, outcome: "accept", scope: "global", acknowledges: [billingOnly.id] });
     const shown = await runOperation(root, "show", { ref: billingOnly.id }, inWeb);
     expect(shown.acknowledgedBy.map((summary) => summary.id)).toEqual([narrow.id]);
+
+    // Trigger edits in place carry the settled acknowledgement, and the review's undo, which restores
+    // the earlier accept with what it acknowledged, goes through.
+    await decide(root, { ref: narrow.id, outcome: "accept", scope: "global", trigger: "when writing a test" });
+    const edited = await decide(root, { ref: narrow.id, outcome: "accept", scope: "global", trigger: "when mocking" });
+    expect(edited.decision.acknowledges).toEqual([billingOnly.id]);
+    const undone = await decide(root, {
+      ref: narrow.id,
+      outcome: "accept",
+      scope: "global",
+      trigger: "when writing a test",
+      acknowledges: [billingOnly.id],
+    });
+    expect(undone.derivation.trigger).toBe("when writing a test");
   });
 
   test("deleting .index/ and reindexing gives identical recall, even under a long-lived process", async () => {

@@ -69,7 +69,7 @@ const checkDecisionFields = (input: DecideDerivationInput) => {
 
 /**
  * An accept's checks: it must change something on an accepted one, and every near repeat its scope
- * newly overlaps is acknowledged, no more.
+ * newly overlaps is acknowledged, no more. Answers the near repeats the decision records as acknowledged.
  */
 const checkAcceptance = Effect.fn("decisions.checkAcceptance")(function* (
   view: ViewSource,
@@ -91,7 +91,9 @@ const checkAcceptance = Effect.fn("decisions.checkAcceptance")(function* (
       status: state.status,
       problem: "it is already accepted with this scope and trigger",
     });
-  // A trigger edit in place widens nothing, so the near repeats the last accept settled stay settled.
+  // A trigger edit in place widens nothing, so the near repeats the last accept settled stay settled:
+  // it carries them, and naming them again (as an undo restoring that accept does) is no stray.
+  const settled = scopeKept ? (state.acceptingDecision?.acknowledges ?? []) : [];
   const pending = scopeKept ? [] : unacknowledgedMatches(view, derivation, accept.settled);
   const acknowledged = new Set(accept.acknowledges.map((record) => record.id));
   const missing = pending.filter((match) => !acknowledged.has(match.id));
@@ -101,14 +103,15 @@ const checkAcceptance = Effect.fn("decisions.checkAcceptance")(function* (
       statement: derivation.statement,
       matches: missing,
     });
-  const pendingIds = new Set(pending.map((match) => match.id));
-  const stray = accept.acknowledges.filter((record) => !pendingIds.has(record.id));
+  const allowedIds = new Set([...pending.map((match) => match.id), ...settled]);
+  const stray = accept.acknowledges.filter((record) => !allowedIds.has(record.id));
   if (stray.length > 0)
     return yield* new InvalidTasteInput({
       problems: stray.map(
         (record) => `acknowledges: ${record.id} is not a near repeat this accept must acknowledge; leave it out`,
       ),
     });
+  return scopeKept ? settled : accept.acknowledges.map((record) => record.id);
 });
 
 /** Set by the operation from its caller: the process writing on the human's behalf, e.g. the seed. */
@@ -160,12 +163,14 @@ export const decideDerivation = Effect.fn("decisions.decideDerivation")(function
             problem: "it is already rejected for that reason",
           });
       }
-      if (input.outcome === "accept")
-        yield* checkAcceptance(view, derivation, {
-          settled: override ?? proposedScopeOf(derivation),
-          trigger,
-          acknowledges,
-        });
+      const acknowledged =
+        input.outcome === "accept"
+          ? yield* checkAcceptance(view, derivation, {
+              settled: override ?? proposedScopeOf(derivation),
+              trigger,
+              acknowledges,
+            })
+          : [];
       const stamp = yield* stampNewRecord;
       const decision: DecisionRecord = {
         id: stamp.id,
@@ -178,7 +183,7 @@ export const decideDerivation = Effect.fn("decisions.decideDerivation")(function
         ...(input.reason !== undefined && { reason: input.reason }),
         ...(override !== undefined && { scope: override.scope }),
         ...(override?.scope === "places" && { places: scopePlacesOf(override) }),
-        ...(acknowledges.length > 0 && { acknowledges: acknowledges.map((record) => record.id) }),
+        ...(acknowledged.length > 0 && { acknowledges: [...acknowledged] }),
         ...(trigger !== undefined && { trigger }),
         ...(options.writtenBy !== undefined && { via: options.writtenBy }),
       };
