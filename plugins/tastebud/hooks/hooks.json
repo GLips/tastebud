@@ -10,9 +10,7 @@
           }
         ]
       }
-    ],
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-hook.sh\"" }] }
     ]
-  }
+  },
+  "modules": ["./judged-recall.ts"]
 }

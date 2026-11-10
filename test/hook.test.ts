@@ -1,10 +1,16 @@
-/** `tastebud hook prompt` as Claude Code runs it: event JSON on stdin, hook JSON (or nothing) on stdout. */
+/**
+ * `tastebud hook judge` and `hook delivery` as the Claude Code plugin's mod runs them, with a stand-in
+ * `claude` on PATH (test/fake-claude.ts): the block to hand the agent, the pick log, and its resolution.
+ */
 import { expect, test } from "bun:test";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { RecallPickLogResultSchema, RecallSessionJudgeResultSchema } from "@tastebud/core/recall";
 import type { TasteCaller } from "@tastebud/core/taste-caller";
 import { Schema } from "effect";
 
+import { assistantSays, ownerTurn, toolCall, writeTranscript } from "./claude-code-transcript.ts";
 import {
   callerFor,
   captureOwnerWords,
@@ -13,92 +19,92 @@ import {
   makeTemporaryDirectory,
   makeTestStore,
   runOperation,
-  TASTEBUD_COMMAND_LINE,
+  runTastebud,
   tastebudProcessEnv,
 } from "./support.ts";
 
-const decodeHookOutput = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({
-      systemMessage: Schema.String,
-      hookSpecificOutput: Schema.Struct({ hookEventName: Schema.String, additionalContext: Schema.String }),
-    }),
-  ),
-);
 const reviewer: TasteCaller = { via: "review", context: { places: [], origin: "unknown" } };
+const decodeJudged = Schema.decodeUnknownSync(Schema.fromJsonString(RecallSessionJudgeResultSchema));
+const decodeLog = Schema.decodeUnknownSync(Schema.fromJsonString(RecallPickLogResultSchema));
+const decodeCapture = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({ prompt: Schema.String })));
 
-const runHookPrompt = async (store: string, event: unknown) => {
-  const child = Bun.spawn([...TASTEBUD_COMMAND_LINE, "hook", "prompt"], {
-    env: tastebudProcessEnv({ TASTEBUD_STORE: store }),
-    stdin: new TextEncoder().encode(JSON.stringify(event)),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { stdout, stderr, exitCode };
+/** An environment whose `claude` is test/fake-claude.ts answering, its argv and stdin kept in the capture file. */
+const fakeClaudeEnv = () => {
+  const bin = makeTemporaryDirectory("fake-claude-bin");
+  const capture = join(bin, "capture.json");
+  writeFileSync(
+    join(bin, "claude"),
+    `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dir, "fake-claude.ts")}" answer "${capture}" "$@"\n`,
+  );
+  chmodSync(join(bin, "claude"), 0o755);
+  const env = tastebudProcessEnv({});
+  return { capture, env: { ...env, PATH: `${bin}:${env["PATH"] ?? ""}` } };
 };
 
-const acceptedDerivation = async (
-  root: string,
-  caller: TasteCaller,
-  kind: string,
-  statement: string,
-  places?: ReadonlyArray<string>,
-) => {
-  const sourceKind = kind === "belief" ? "memory" : "call-quote";
-  const source = await captureOwnerWords(root, caller, `About exports: ${statement}`, sourceKind);
-  const { derivation } = await runOperation(
-    root,
-    "propose",
-    { kind, statement, supports: [source], ...(places !== undefined && { scope: "places", places: [...places] }) },
-    caller,
-  );
+const acceptBelief = async (root: string, caller: TasteCaller, statement: string) => {
+  const source = await captureOwnerWords(root, caller, `About helpers: ${statement}`);
+  const { derivation } = await runOperation(root, "propose", { kind: "belief", statement, supports: [source] }, caller);
   await runOperation(root, "decide", { ref: derivation.id, outcome: "accept" }, reviewer);
   return derivation.id;
 };
 
-test("injects only inject kinds, at most hook.limit of them, as Claude Code hook JSON", async () => {
-  // The budget counts from process start, and this suite runs the CLI from source, which slow CI runners can't
-  // start inside 650 ms. Selection is under test here, not timing.
-  const store = await makeTestStore(demoConfigText(`"git"`, "{ limit: 2, budgetMs: 10000 }"));
+test("hook judge hands over the confident picks as one block, leaves excluded beliefs unseen, and logs the run until hook delivery resolves it", async () => {
+  const store = await makeTestStore(demoConfigText(`"git"`));
   const repo = makeGitRepo("git@github.com:acme/web.git");
   const inRepo = await callerFor(store, { cwd: repo });
-  const beliefs = [
-    await acceptedDerivation(store, inRepo, "belief", "Named exports for every module export"),
-    await acceptedDerivation(store, inRepo, "belief", "Exports are sorted by name in index files"),
-    await acceptedDerivation(store, inRepo, "belief", "Exports never re-export a default"),
+  const statements = ["Helpers are named for what they do", "Helpers live beside their only caller"];
+  const offered = [
+    await acceptBelief(store, inRepo, statements[0]!),
+    await acceptBelief(store, inRepo, statements[1]!),
   ];
-  const insight = await acceptedDerivation(store, inRepo, "insight", "Clients notice when exports break");
+  const sent = await acceptBelief(store, inRepo, "Helpers never re-export");
+  const transcript = writeTranscript(makeTemporaryDirectory("judge-session"), [
+    ownerTurn("tidy the helpers"),
+    ...toolCall("Bash", { description: "List helpers", command: "ls src/helpers" }, "a.ts"),
+    assistantSays("Reading them first."),
+  ]);
+  const { capture, env } = fakeClaudeEnv();
+  const judgeArgs = ["hook", "judge", "--session", "s-1", "--in", repo, "--exclude", sent, "--transcript", transcript];
 
-  const { stdout, stderr, exitCode } = await runHookPrompt(store, {
-    session_id: "s1",
-    hook_event_name: "UserPromptSubmit",
-    prompt: "tidy up the exports",
-    cwd: repo,
-  });
-  expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-  const output = decodeHookOutput(stdout);
-  expect(output.hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
-  const context = output.hookSpecificOutput.additionalContext;
-  const injected = beliefs.filter((id) => context.includes(id));
-  expect(injected).toHaveLength(2);
-  expect(context).not.toContain(insight);
-  // The owner sees the very lines the agent got.
-  const itemLines = context.split("\n").filter((line) => line.startsWith("- "));
-  expect(output.systemMessage.split("\n").slice(1)).toEqual(itemLines);
+  const judged = await runTastebud(store, repo, [...judgeArgs, "--prompt", "rename them all", "--json"], env);
+  expect(judged.exitCode).toBe(0);
+  const result = decodeJudged(judged.stdout);
+  const seen = decodeCapture(readFileSync(capture, "utf8")).prompt;
+  expect(seen).toContain("rename them all");
+  expect(seen).not.toContain(sent);
+  // The fake picks the first belief it was shown at 0.9 and the second at 0.2, below the threshold.
+  const [first] = result.picks;
+  expect(result.picks).toHaveLength(1);
+  expect(offered).toContain(first?.id ?? "");
+  expect(statements).toContain(first?.statement ?? "");
+  expect(result.injection).toContain(`- ${first?.statement}`);
+  expect(result.injection).toContain("say so in one line");
+
+  const logOf = async () => decodeLog((await runTastebud(store, repo, ["hook", "log", "--json"])).stdout);
+  const [waiting] = (await logOf()).entries;
+  expect(waiting?.record.type === "judged" && waiting.record.trigger).toBe("prompt");
+  expect(waiting?.record.type === "judged" && waiting.record.picks.map((pick) => pick.outcome)).toEqual([
+    "waiting",
+    "discarded",
+  ]);
+
+  const delivery = ["hook", "delivery", "--session", "s-1", "--request", result.requestId, "--outcome", "delivered"];
+  expect((await runTastebud(store, repo, delivery)).exitCode).toBe(0);
+  const [resolved] = (await logOf()).entries;
+  expect(resolved?.record.type === "judged" && resolved.record.picks.map((pick) => pick.outcome)).toEqual([
+    "delivered",
+    "discarded",
+  ]);
 });
 
-test("stays silent, exit 0, on unknown context, a missing store and malformed stdin", async () => {
-  const store = await makeTestStore();
-  const missingStore = join(makeTemporaryDirectory("absent"), "nothing-here");
-  const results = await Promise.all([
-    runHookPrompt(store, { prompt: "anything" }),
-    runHookPrompt(missingStore, { prompt: "anything", cwd: makeTemporaryDirectory("cwd") }),
-    runHookPrompt(store, "not an event"),
-  ]);
-  for (const result of results) expect(result).toEqual({ stdout: "", stderr: "", exitCode: 0 });
+test("hook judge runs no model and logs nothing where no belief applies", async () => {
+  const store = await makeTestStore(demoConfigText(`"git"`));
+  const nowhere = makeTemporaryDirectory("judge-nowhere");
+  const { capture, env } = fakeClaudeEnv();
+
+  const judged = await runTastebud(store, nowhere, ["hook", "judge", "--session", "s-2", "--json"], env);
+  expect(judged.exitCode).toBe(0);
+  expect(decodeJudged(judged.stdout).picks).toEqual([]);
+  expect(existsSync(capture)).toBe(false);
+  expect(existsSync(join(store, ".index/recall/s-2"))).toBe(false);
 });

@@ -1,4 +1,4 @@
-# Sourced, with plugin_root set, by bin/tastebud and hooks/prompt-hook.sh. Sets tastebud_binary: the release
+# Sourced, with plugin_root set, by bin/tastebud. Sets tastebud_binary: the release
 # binary of this package's version. The npm package ships bin/ and scripts/ too, with its package.json as the
 # version source, so the plugin and npx at one version share one download. It lives in the user cache, not
 # $CLAUDE_PLUGIN_DATA, because the Bash tool runs bin/tastebud without that variable.

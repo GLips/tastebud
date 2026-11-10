@@ -122,16 +122,16 @@ export const UNMATCHED_OUTCOME: RecallOutcome = { tone: "not-matched" };
 /** What became of one judged pick, as a chip and the why. */
 export const loggedPickOutcome = (pick: RecallLoggedPick): RecallOutcome => {
   switch (pick.outcome) {
+    case "waiting":
+      return { tone: "not-sent", label: "Waiting", why: "No tool call or prompt came to carry it" };
     case "delivered":
       return { tone: "sent" };
     case "stale":
       return { tone: "not-sent", label: "Stale", why: "The context was compacted before it could be sent" };
     case "discarded":
       switch (pick.discardedBecause) {
-        case "already-delivered":
-          return { tone: "not-sent", label: "Already sent", why: "Already sent since the last compaction" };
         case "output-budget":
-          return { tone: "held-back", why: "Didn't fit in what one hook may send" };
+          return { tone: "held-back", why: "Didn't fit in what one delivery may send" };
         default:
           return { tone: "not-sent", label: "Unsure", why: "The judge wasn't confident enough to send it" };
       }

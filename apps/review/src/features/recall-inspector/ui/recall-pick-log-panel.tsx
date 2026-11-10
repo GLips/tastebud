@@ -42,7 +42,7 @@ function LoggedPick({ pick, statement }: { pick: RecallLoggedPick; statement: st
 
 function JudgeRun({ entry, statements }: { entry: RecallPickLogEntry; statements: RecallPickLogResult["statements"] }) {
   const { record } = entry;
-  const when = `${formatReviewTime(record.at)} · session ${entry.sessionId.slice(0, 8)} · on ${record.toolUseId === undefined ? "the prompt" : "a tool call"}`;
+  const when = `${formatReviewTime(record.at)} · session ${entry.sessionId.slice(0, 8)} · on ${record.trigger === "prompt" ? "the prompt" : "the tool calls"}`;
   return (
     <Stack gap="2xs">
       <SupportingText tier="faint">{when}</SupportingText>

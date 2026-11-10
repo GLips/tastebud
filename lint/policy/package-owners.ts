@@ -119,6 +119,6 @@ export const PACKAGE_OWNERS: PackageOwnership[] = [
   {
     package: "@tastebud/review",
     owners: ["infrastructure/review-app-server.ts"],
-    why: "`tastebud review` serves the built review UI in-process, and the lazy import keeps every other command from loading it. A second import site loads the whole UI bundle into commands that never serve it (the prompt hook has a 650 ms budget), or binds a second server with different headers.",
+    why: "`tastebud review` serves the built review UI in-process, and the lazy import keeps every other command from loading it. A second import site loads the whole UI bundle into commands that never serve it (`hook judge` runs on every prompt), or binds a second server with different headers.",
   },
 ];

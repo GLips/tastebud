@@ -6,9 +6,11 @@ import { Effect, Option, Schema } from "effect";
 
 import {
   RECALL_SESSIONS_DIR,
+  RecallPickLogLineSchema,
   RecallPickLogRecordSchema,
   RecallSessionIdSchema,
   recallSessionPaths,
+  resolveRecallPickLog,
 } from "#core/domains/recall-session/index.ts";
 import { derivationById } from "#core/domains/record-snapshot/index.ts";
 import { TasteStore } from "#core/features/record-store/index.server.ts";
@@ -39,7 +41,7 @@ export const RecallPickLogResultSchema = Schema.Struct({
 });
 export type RecallPickLogResult = typeof RecallPickLogResultSchema.Type;
 
-const decodePickLogLine = Schema.decodeUnknownOption(Schema.fromJsonString(RecallPickLogRecordSchema));
+const decodePickLogLine = Schema.decodeUnknownOption(Schema.fromJsonString(RecallPickLogLineSchema));
 
 export const readRecallPickLog = Effect.fn("recall.readRecallPickLog")(function* (input: RecallPickLogInput) {
   const store = yield* TasteStore;
@@ -47,16 +49,16 @@ export const readRecallPickLog = Effect.fn("recall.readRecallPickLog")(function*
     input.session === undefined
       ? listRecallSessionDirectories(store.root, RECALL_SESSIONS_DIR).map((directory) => directory.sessionId)
       : [input.session];
-  const decoded = sessions.flatMap((sessionId) =>
-    readStoreJsonLines(store.root, recallSessionPaths(sessionId).pickLog).map((line) => ({
-      sessionId,
-      record: decodePickLogLine(line),
-    })),
+  const logs = sessions.map((sessionId) => {
+    const decoded = readStoreJsonLines(store.root, recallSessionPaths(sessionId).pickLog).map((line) =>
+      decodePickLogLine(line),
+    );
+    return { sessionId, decoded, lines: decoded.flatMap((line) => (Option.isSome(line) ? [line.value] : [])) };
+  });
+  const entries = logs.flatMap(({ sessionId, lines }) =>
+    resolveRecallPickLog(lines).map((record) => ({ sessionId, record })),
   );
-  const entries = decoded.flatMap(({ sessionId, record }) =>
-    Option.isSome(record) ? [{ sessionId, record: record.value }] : [],
-  );
-  const unreadLines = decoded.length - entries.length;
+  const unreadLines = logs.reduce((sum, log) => sum + log.decoded.length - log.lines.length, 0);
   // ISO timestamps with the same offset sort as text; across offsets the order is close enough to read.
   const newest = entries
     .toSorted((left, right) => right.record.at.localeCompare(left.record.at))

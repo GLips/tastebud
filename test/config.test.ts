@@ -131,16 +131,16 @@ describe("tastebud.config.ts", () => {
     const origin = { via: "mcp" as const };
     const { hash } = await Effect.runPromise(runTasteOperationAtStoreRoot(root, "config-show", {}, origin));
     // Both read the same hash before either writes; only the lock's recheck stops the second.
-    const write = (limit: number) =>
+    const write = (port: number) =>
       Effect.result(
         runTasteOperationAtStoreRoot(
           root,
           "config-write",
-          { text: demoConfigText(`"git"`, `{ limit: ${limit} }`), expected_current: hash ?? "" },
+          { text: demoConfigText(`"git"`, port), expected_current: hash ?? "" },
           origin,
         ),
       );
-    const results = await Effect.runPromise(Effect.all([write(4), write(5)], { concurrency: "unbounded" }));
+    const results = await Effect.runPromise(Effect.all([write(4801), write(4802)], { concurrency: "unbounded" }));
     const outcomes = results.map((result) => (Result.isSuccess(result) ? "written" : result.failure._tag));
     expect(outcomes.toSorted()).toEqual(["StaleTastebudConfig", "written"]);
   });

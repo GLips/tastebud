@@ -1,6 +1,6 @@
 /**
  * Which Claude Code messages hold words the owner typed, for mining past sessions. Stricter than the
- * prompt hook's turn rule: a message counts only on positive evidence of an interactive human turn,
+ * recall judge's owner-message rule: a message counts only on positive evidence of an interactive human turn,
  * so missing or unfamiliar metadata leaves it out (counted as unknown) rather than in.
  */
 import { Schema } from "effect";

@@ -80,7 +80,7 @@ The config's `place` setting chooses the resolver.
 3. With a remote, the place is `normalizeRemote(url)::<prefix>`. A linked worktree and a second clone give the same key for the same subdirectory. A subdirectory never equals its repo root; the root covers it.
 4. Not a git repo, or no `origin` remote: use the cwd's directory place.
 5. An `origin` that is a local path or a `file://` URL also falls back to the cwd's directory place, not the remote's.
-6. A git timeout, a malformed origin, or a throwing custom resolver is a `PlaceResolutionFailed` diagnostic. It is never a silent switch to another identity. The hook treats it as unknown context and stays silent.
+6. A git timeout, a malformed origin, or a throwing custom resolver is a `PlaceResolutionFailed` diagnostic. It is never a silent switch to another identity. Judged recall treats it as unknown context and stays silent.
 
 **`"directories"`:** always the directory place of the realpath'd cwd.
 
@@ -99,7 +99,7 @@ It strips credentials and is covered by a table test.
 
 1. An explicit `--in <dir>` / `in`, resolved by the resolver.
 2. An explicit `--at <place>` / `at` (repeatable), taken as given after canonicalising. This says where the caller *is*. It is never where a proposal applies; that is `--place` (§2.4).
-3. The caller's cwd: the CLI's `process.cwd()`, or the hook's JSON `cwd`.
+3. The caller's cwd: the CLI's `process.cwd()`.
 4. MCP never uses the server process's cwd. If the client offers exactly one local (`file://`) root, that root is the cwd. With none or several, the context is unknown.
 
 Capture-time resolver calls pass `source` metadata (kind, address, said_by). Recall-time calls omit it.
@@ -165,8 +165,8 @@ Records whose kind is no longer in the catalog are **retired**: list and show on
 
 ### 3.2 Recall policy
 
-- **`inject`:** eligible for the prompt hook and pull recall.
-- **`pull`:** pull recall (`tastebud recall`) only. Never sent by the hook.
+- **`inject`:** eligible for judged recall and pull recall.
+- **`pull`:** pull recall (`tastebud recall`) only. Never sent by judged recall.
 - **`never`:** never recalled. Only `list`, `show` and the review UI surface it. An ideas backlog is a list, not a recall.
 
 ### 3.3 Fixed semantics, the same for every kind
@@ -205,7 +205,7 @@ This keeps records append-only and makes scope part of what the human ratifies. 
 
 ### 4.1 Location
 
-`--store` wins, then `TASTEBUD_STORE`, then `~/.tastebud`. One function, `resolveStoreRoot`, is used by the CLI, the hook, the MCP server and the review server. An empty string counts as unset. The only other variable Tastebud reads is `CLAUDE_CONFIG_DIR`, for where Claude Code keeps its session transcripts (`<dir>/projects`, default `~/.claude/projects`), which `transcript-candidates` and capture by reference read.
+`--store` wins, then `TASTEBUD_STORE`, then `~/.tastebud`. One function, `resolveStoreRoot`, is used by the CLI, the MCP server and the review server. An empty string counts as unset. The only other variable Tastebud reads is `CLAUDE_CONFIG_DIR`, for where Claude Code keeps its session transcripts (`<dir>/projects`, default `~/.claude/projects`), which `transcript-candidates` and capture by reference read.
 
 ### 4.2 Layout
 
@@ -246,14 +246,13 @@ type TastebudConfig = Readonly<{
   place?: "git" | "directories" | ((ctx: PlaceContext) => readonly PlaceKey[] | Promise<readonly PlaceKey[]>);
   sourceKinds?: Readonly<Record<string, Labels>>;
   derivedKinds?: Readonly<Record<string, DerivedKind>>;
-  hook?: Readonly<{ limit?: number; budgetMs?: number }>; // defaults 3 and 650
   review?: Readonly<{ port?: number }>; // default 4747
 }>;
 ```
 
 - The core loads it with a dynamic `import()`, since Bun runs TS natively. The import is cache-busted by mtime, so a long-running review server picks up edits.
 - The result is decoded with Effect Schema, except `place`, which is checked as `string | function`.
-- The browser never receives the function. The server sends the UI a serialisable `CatalogView`: the kinds, the owner, the resolver's name (`"git"`, `"directories"` or `"custom"`) and the hook settings.
+- The browser never receives the function. The server sends the UI a serialisable `CatalogView`: the kinds, the owner, and the resolver's name (`"git"`, `"directories"` or `"custom"`).
 
 ## 5. Operation registry
 
@@ -262,7 +261,7 @@ All behaviour lives in `packages/core` (`@tastebud/core`). Each shell is a thin 
 - **CLI:** `packages/cli`, using effect/cli.
 - **MCP:** `packages/mcp`, using the `@modelcontextprotocol/sdk` low-level `Server` over stdio.
 - **Review server:** `apps/review/src/features/*/controllers`, as TanStack server functions.
-- **Hooks:** run as `tastebud hook prompt`.
+- **Hooks:** the Claude Code plugin's hooks module runs `tastebud hook judge` and `hook delivery`.
 
 ```ts
 // packages/core/src/features/operation-registry/operations/taste-operation-declaration.ts
@@ -305,7 +304,9 @@ declareTasteOperation({
 | `show` | agent | One record with its evidence, decisions, thread, reverse links, and proposed and effective scope. |
 | `thread-reply` | agent | Append an agent entry to a derivation's thread. |
 | `hook-preview` | agent | Runs the recall judge once on a transcript's latest moment (or a prompt) here: its next step and every pick with confidence, reason and whether it would be sent. Reads and writes no session state. |
-| `hook-log` | agent | The pick log, newest first, across sessions or for one: each judge run's next step and picks with their outcomes (`delivered`, `discarded` with `below-threshold` / `already-delivered` / `output-budget`, `stale`), and judge failures. |
+| `hook-judge` | agent | Judged recall for a live session: builds the window from its transcript (and the prompt just sent), judges the accepted `inject` beliefs in scope minus `exclude`, logs the run and returns `{requestId, picks, injection?}`. No beliefs in scope: no model runs and nothing is logged. |
+| `hook-delivery` | agent | Records what became of a `hook-judge` run's picks: `delivered` or `stale`. |
+| `hook-log` | agent | The pick log, newest first, across sessions or for one: each judge run's next step and picks with their outcomes (`waiting`, `delivered`, `stale`, `discarded` with `below-threshold` / `output-budget`) and trigger (`prompt` or `tool-calls`), and judge failures. |
 | `places` | agent | Places in use, with counts by kind and status; the resolved context for a dir; the scope audit (§6). |
 | `review-url` | agent | The review UI's URL for the store or for one record, so an agent can hand the human a link. |
 | `repoint` | agent | Propose revisions that replace exact place A with B on accepted derivations (§6). It only proposes, so agents may call it. |
@@ -318,11 +319,11 @@ declareTasteOperation({
 | `thread-note` | human | A human's comment on a thread, from the review UI. |
 | `seed` | human | CLI only. Writes its config through `config-write`'s path, so it never overwrites a store. |
 
-The MCP server exposes only the operations in `MCP_EXPOSED_OPERATIONS` (packages/mcp), under their operation names: today just `capture`. That list drives both `tools/list` and `tools/call`. Every agent operation stays on the CLI, which is how an agent with a shell recalls, proposes, curates and sets up. Recall reaches an agent automatically only through the prompt hook (§7), so a host without one is capture-only. `review listen` and `review` stay CLI process commands.
+The MCP server exposes only the operations in `MCP_EXPOSED_OPERATIONS` (packages/mcp), under their operation names: today just `capture`. That list drives both `tools/list` and `tools/call`. Every agent operation stays on the CLI, which is how an agent with a shell recalls, proposes, curates and sets up. Recall reaches an agent automatically only through judged recall (§7), so a host without it is capture-only. `review listen` and `review` stay CLI process commands.
 
 ### 5.2 Setup
 
-Installing is only connecting an agent (the Claude Code plugin, the MCP server, or the CLI on PATH). The rest is an interview an agent with a shell leads through the CLI: what agents should know or keep (derived kinds and their prompts, each asked on its own with a recommendation), whose words are the evidence for each (source kinds, merged where two share a population, each `description` saying when an agent should save those words), and where work happens (`place`, tested on real paths with `config-check` probes). The agent shows the full file and the diff, and calls `config-write` only after the owner's explicit yes in chat; config is settings, not taste, so it needs no review-UI ratification. The script is one core constant, `TASTEBUD_SETUP_INTERVIEW`, returned by `config-show` with `guide` (`tastebud config-show --guide`). There is no setup command or MCP prompt: the agent calls it when there is no store or the owner asks. The interview sets `ownerName` and `conversationSourceKind`, checks capture and the prompt hook separately, and says plainly that hosts without a prompt hook only capture and that saved words are not active beliefs. It captures over MCP when the host has the server, since that proves the connection, and the CLI otherwise. A name it inferred (from git config, say) appears with its source in the config confirmation. When nothing in the chat is worth capturing, it offers a first catch-up kept to three proposals; it may end with recall untested, never with an invented belief.
+Installing is only connecting an agent (the Claude Code plugin, the MCP server, or the CLI on PATH). The rest is an interview an agent with a shell leads through the CLI: what agents should know or keep (derived kinds and their prompts, each asked on its own with a recommendation), whose words are the evidence for each (source kinds, merged where two share a population, each `description` saying when an agent should save those words), and where work happens (`place`, tested on real paths with `config-check` probes). The agent shows the full file and the diff, and calls `config-write` only after the owner's explicit yes in chat; config is settings, not taste, so it needs no review-UI ratification. The script is one core constant, `TASTEBUD_SETUP_INTERVIEW`, returned by `config-show` with `guide` (`tastebud config-show --guide`). There is no setup command or MCP prompt: the agent calls it when there is no store or the owner asks. The interview sets `ownerName` and `conversationSourceKind`, checks capture and judged recall separately, and says plainly that hosts without judged recall only capture and that saved words are not active beliefs. It captures over MCP when the host has the server, since that proves the connection, and the CLI otherwise. A name it inferred (from git config, say) appears with its source in the config confirmation. When nothing in the chat is worth capturing, it offers a first catch-up kept to three proposals; it may end with recall untested, never with an invented belief.
 
 The config operations run with only the store root (`TasteStoreRoot`), never an open store, so they work before a store exists; every other operation still opens one, and on a missing store fails with `StoreNotInitialised`, whose sentence points at setup.
 
@@ -340,16 +341,18 @@ A resolver can't prove that a place will never come back, so the audit only comp
   - The statement is unchanged.
   - The proposal is marked `proposed_by: process:repoint`, cites the same supports, and needs normal ratification.
 
-## 7. Hooks
+## 7. Judged recall
 
-- **`tastebud hook prompt`** is the UserPromptSubmit hook.
-  - It reads `{prompt, cwd, transcript_path}` JSON on stdin and resolves context from `cwd`.
-  - It sends only accepted derivations of `inject` kinds, in 4 KiB, within `hook.budgetMs`. Which ones is the recall
-    judge's call (below); the hook does no matching of its own.
-  - The block opens with "These are previously accepted preferences relevant to this work. Apply them where relevant;
-    the user's current explicit request takes precedence."
-  - It prints the Claude Code hook JSON (`hookSpecificOutput.additionalContext`) and always exits 0.
-  - Install: `{"type":"command","command":"tastebud hook prompt"}`.
+- **`tastebud hook judge`** is judged recall for one live session.
+  - It takes `--session`, `--in` (the session's cwd), `--prompt` (the message just sent, which the transcript may not
+    hold yet), repeatable `--exclude` (beliefs already sent in this context) and `--transcript` (default: the
+    session's own), and resolves context from `--in`.
+  - It sends only accepted derivations of `inject` kinds, in 4 KiB. Which ones is the recall judge's call (below); it
+    does no matching of its own.
+  - The block opens with "Tastebud: preferences the user accepted that bear on your next step. Apply them where they
+    fit; the user's current explicit request takes precedence. When one changes what you do, say so in one line."
+  - `--json` prints `{requestId, picks, injection?}`; the harness reports their fate with
+    `tastebud hook delivery --session --request --outcome delivered|stale`.
 - **The recall judge** decides what reaches the agent. It is Sonnet, prompt v3, run through `claude -p` with no
   tools, settings, MCP or session persistence, at low effort, with its own deadline and a machine-wide cap on judges
   running at once.
@@ -359,7 +362,7 @@ A resolver can't prove that a place will never come back, so the audit only comp
   - It answers with the agent's next step in one sentence, then picks, each with a confidence and a reason. A pick at
     0.35 or above is sent; the rest are logged as held back.
   - The prompt carries 7 worked examples from the owner's mined corrections, committed as a data file.
-  - **Delivery** is the Tastebud mod's: it runs the judge in the background after each owner message and every tenth
+  - **Delivery** is the plugin's hooks module's (`plugins/tastebud/hooks/judged-recall.ts`): it runs the judge in the background after each owner message and every tenth
     tool call, and delivers its picks at the agent's next step, so a reply never waits on it. A belief delivered since
     the last compaction is not sent again, nor shown to the judge. The block asks the agent to say in one line when a
     belief changed what it did.
@@ -377,7 +380,7 @@ A resolver can't prove that a place will never come back, so the audit only comp
   - `/sources` lists sources; `/sources/$id` is a source.
   - `/recall` is the inspector.
   - `/places` holds the places, the audit and the context tester.
-  - `/settings` shows the catalog and the hook install snippet.
+  - `/settings` shows the catalog and the plugin install line.
 - **Inbox:**
   - Tabs or a segmented control by kind, with counts.
   - Cards show the scope as place chips. Global is an explicit orange chip, and a defaulted scope says "from <place>". The scope editor is inline.
@@ -422,7 +425,7 @@ Integration tests run through operations, with temp stores and real git.
 3. **Lifecycle per kind:**
    - Propose with a defaulted scope and accept with an amended scope. Recall finds it only where the amended scope covers.
    - A `never` kind is absent from recall and shown by `list`.
-   - Only `inject` kinds reach the hook payload.
+   - Only `inject` kinds reach the recall judge.
 4. **Repeat check:**
    - It blocks within a kind when scopes overlap.
    - It is related-only when scopes are disjoint.
@@ -439,8 +442,9 @@ Integration tests run through operations, with temp stores and real git.
      without a label is rejected.
    - With no store, `capture` points at setup through the CLI.
 8. **CLI:** `tastebud capture`, `propose`, then `recall --json`, end to end in a temp store via `Bun.spawn`. `tastebud decide` writes nothing. `config-write` creates a store and refuses a stale `expected_current` (exit 4).
-9. **`tastebud hook prompt`** with stdin fixtures: inject kinds only, and silence on unknown context. `hook preview`
-   reads a transcript's window and leaves session state untouched; `hook log` decodes both record types.
+9. **`tastebud hook judge`** against a stand-in `claude`: excluded beliefs unseen, one block of confident picks, and
+   no model run on unknown context; `hook delivery` resolves the logged run. `hook preview` reads a transcript's
+   window and leaves session state untouched; `hook log` decodes every record type.
 10. **Transcript mining** against a scratch `CLAUDE_CONFIG_DIR` of synthetic sessions: which messages are eligible,
     with exact left-out counts; project and date filtering; capture by reference, a repeat returning the first; and
     refusals for an inexact quote, a conflicting speaker or time, an ineligible message, and paths or symlinks that

@@ -6,24 +6,14 @@
  */
 import { Option, Schema } from "effect";
 
-import { RECALL_JUDGE_WINDOW_LIMITS, type RecallJudgeWindow } from "#core/domains/recall-judge/index.ts";
+import {
+  clipRecallJudgeText,
+  RECALL_JUDGE_WINDOW_LIMITS,
+  type RecallJudgeWindow,
+} from "#core/domains/recall-judge/index.ts";
 
-import { isRealUserMessage, userTextOf } from "./previous-turn.ts";
+import { isRealUserMessage, userTextOf } from "./owner-messages.ts";
 import { textOfBlock, transcriptRecordOf } from "./transcript-records.ts";
-
-const ClippedMarker = " […] ";
-
-/**
- * At most `limit` characters, keeping both ends: a turn's conclusion (the tail) usually matters
- * most, its opening says what it was about.
- */
-const clipRecallJudgeText = (text: string, limit: number): string => {
-  const trimmed = text.trim();
-  if (trimmed.length <= limit) return trimmed;
-  const room = limit - ClippedMarker.length;
-  const head = Math.floor(room * 0.35);
-  return `${trimmed.slice(0, head)}${ClippedMarker}${trimmed.slice(trimmed.length - (room - head))}`;
-};
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 

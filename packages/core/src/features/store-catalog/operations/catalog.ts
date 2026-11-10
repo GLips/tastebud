@@ -46,7 +46,6 @@ export const readStoreCatalog = Effect.fn("store-catalog.readStoreCatalog")(func
       ownerName: config.ownerName,
       resolver: config.resolver.name,
       catalog: config.catalog,
-      hook: config.hook,
     }),
     storeRoot: store.root,
     storeIsDefault: store.root === resolveStoreRoot({}),

@@ -8,10 +8,10 @@ import { TASTEBUD_VERSION } from "#core/domains/taste-vocabulary/index.ts";
 
 /**
  * The marketplace is this repo; the plugin and the marketplace are both named `tastebud`. `--config` sets
- * the manifest's default explicitly, because without it the install reports `prompt_hook` as unset.
+ * the manifest's default explicitly, because without it the install reports `recall` as unset.
  */
 export const TASTEBUD_PLUGIN_INSTALL_COMMAND =
-  "claude plugin install tastebud --marketplace GLips/tastebud --config prompt_hook=true";
+  "claude plugin install tastebud --marketplace GLips/tastebud --config recall=true";
 
 export interface AgentHostConnectLines {
   /** A shell line; `/plugin install tastebud --marketplace GLips/tastebud` is the same inside Claude Code. */

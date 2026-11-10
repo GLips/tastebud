@@ -126,6 +126,4 @@ When refused as a near repeat
 - Someone already had this idea. Stop, unless something changed: then --despite <id> for every match and --despite-case saying what.`,
     },
   },
-
-  hook: { limit: 3, budgetMs: 650 },
 };

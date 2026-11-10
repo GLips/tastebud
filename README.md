@@ -26,13 +26,13 @@ Install is only getting an agent connected. Setup is a conversation the agent le
 
 Tastebud runs on macOS (arm64, x64) and Linux (x64, arm64); there is no Windows build. Each install downloads one 28–41 MB binary on first use, with `curl` and `tar`. The lines below pin this release; to upgrade, change the version in them (or reinstall the plugin).
 
-**Claude Code: the plugin.** One line brings the prompt hook (automatic recall), the MCP server with its one tool, `capture`, and `/tastebud:review` (opens the review UI), and puts `tastebud` on the agent's shell PATH. The plugin downloads the Tastebud binary for its own version on first start, so there is nothing else to install.
+**Claude Code: the plugin.** One line brings judged recall (automatic), the MCP server with its one tool, `capture`, and `/tastebud:review` (opens the review UI), and puts `tastebud` on the agent's shell PATH. The plugin downloads the Tastebud binary for its own version on first start, so there is nothing else to install.
 
 ```bash
-claude plugin install tastebud --marketplace GLips/tastebud --config prompt_hook=true
+claude plugin install tastebud --marketplace GLips/tastebud --config recall=true
 ```
 
-Inside Claude Code that is `/plugin install tastebud --marketplace GLips/tastebud`, or on releases before 2.1.275, `/plugin marketplace add GLips/tastebud` then `/plugin install tastebud@tastebud`; those may note that `prompt_hook` is not yet set, and unset means on. The prompt hook is on: a judge running in the background picks which accepted derivations of the `inject` kinds the agent's next step needs, and the next hook adds them, never delaying your prompt and doing nothing without a store; `/config` (the plugin's "Prompt hook" row) turns it off, as does `echo '{"prompt_hook":"false"}' | claude plugin configure tastebud@tastebud --values-stdin`. To use a store other than `~/.tastebud`, add `{"env":{"TASTEBUD_STORE":"<root>"}}` to `~/.claude/settings.json`; the hook and the MCP server both read it. The first session downloads the binary while the MCP server starts, inside Claude Code's 30-second MCP timeout; on a slow connection, reconnect with `/mcp` once it finishes, or raise `MCP_TIMEOUT` (milliseconds) in that `env`.
+Inside Claude Code that is `/plugin install tastebud --marketplace GLips/tastebud`, or on releases before 2.1.275, `/plugin marketplace add GLips/tastebud` then `/plugin install tastebud@tastebud`; those may note that `recall` is not yet set, and unset means on. Recall is on: a judge running in the background picks which accepted derivations of the `inject` kinds the agent's next step needs, and the next tool result or prompt carries them, never delaying your prompt and doing nothing without a store; `/config` (the plugin's "Recall" row) turns it off, as does `echo '{"recall":"false"}' | claude plugin configure tastebud@tastebud --values-stdin`. To use a store other than `~/.tastebud`, add `{"env":{"TASTEBUD_STORE":"<root>"}}` to `~/.claude/settings.json`; recall and the MCP server both read it. The first session downloads the binary while the MCP server starts, inside Claude Code's 30-second MCP timeout; on a slow connection, reconnect with `/mcp` once it finishes, or raise `MCP_TIMEOUT` (milliseconds) in that `env`.
 
 **Other hosts** get capture only: Tastebud currently installs automatic recall only for Claude Code, and the MCP-only setup for Codex and other hosts provides capture, so their agents save your words but nothing you accepted reaches them on its own. They run the npm package through `npx`, so they need Node. Like the plugin, its first run downloads the release binary into `~/.cache/tastebud`, and later runs download nothing more. Run this once before registering, so the download happens here, where a failure shows, not during the host's first connection:
 
@@ -55,7 +55,7 @@ npm install -g tastebud                                                         
 
 Or download `tastebud-<os>-<arch>.tar.gz` from the release page. Binaries run on macOS (arm64, x64) and Linux (x64, arm64). With the CLI on your PATH, any host can run `tastebud mcp` instead of the `npx` line. A config may import its own relative files and `node:` builtins, never packages.
 
-Then **ask your agent to set Tastebud up**. Setup runs from a shell, so ask an agent that has one (Claude Code with the plugin does). It runs `tastebud config-show --guide` and asks who you are, whose words you want kept and from where, what conclusions you want drawn from them, and where your work lives. It tests the place resolver on your real directories, shows you the whole `tastebud.config.ts` and its diff, and writes it once you say yes. Then it checks capture and automatic recall separately: it captures something you said, proposes a belief from it for you to accept, and shows the hook bringing it back. If nothing you said in the chat is worth keeping, it offers to look through what you typed in recent Claude Code sessions, with your OK on which projects and days, and shows you up to three things to pick from rather than asking you to invent a preference.
+Then **ask your agent to set Tastebud up**. Setup runs from a shell, so ask an agent that has one (Claude Code with the plugin does). It runs `tastebud config-show --guide` and asks who you are, whose words you want kept and from where, what conclusions you want drawn from them, and where your work lives. It tests the place resolver on your real directories, shows you the whole `tastebud.config.ts` and its diff, and writes it once you say yes. Then it checks capture and automatic recall separately: it captures something you said, proposes a belief from it for you to accept, and shows recall bringing it back. If nothing you said in the chat is worth keeping, it offers to look through what you typed in recent Claude Code sessions, with your OK on which projects and days, and shows you up to three things to pick from rather than asking you to invent a preference.
 
 The store is `--store`, else `$TASTEBUD_STORE`, else `~/.tastebud`. Without an agent, `tastebud init` writes a commented starter config.
 
@@ -63,9 +63,9 @@ The store is `--store`, else `$TASTEBUD_STORE`, else `~/.tastebud`. Without an a
 
 In Claude Code with the plugin, three things happen, and only the last needs you:
 
-- **Recall is automatic.** After each message you send, and every tenth tool call while the agent works, a judge (Sonnet, in the background) reads the latest exchange and every accepted belief that applies where you're working, works out what the agent is about to do, and picks the beliefs that step needs. The next hook hands them to the agent, so your messages never wait on it. The agent never has to decide to look anything up, and a belief is sent at most once until the conversation is compacted.
+- **Recall is automatic.** After each message you send, and every tenth tool call while the agent works, a judge (Sonnet, in the background) reads the latest exchange and every accepted belief that applies where you're working, works out what the agent is about to do, and picks the beliefs that step needs. The next tool result or prompt hands them to the agent, so your messages never wait on it. The agent never has to decide to look anything up, and a belief is sent at most once until the conversation is compacted.
 - **The agent captures your words.** When you correct it or state a preference, it saves your exact words with `capture`. A saved source is evidence, not a belief: what agents are shown doesn't change yet.
-- **You review.** Now and then, ask your agent to review your saved words. It runs `tastebud catalog --guide`, checks what you already accepted and rejected, and proposes beliefs that cite your words. `/tastebud:review` opens the review UI, where you accept or reject each one, narrowing its scope if you like. Once you accept one, the hook brings it back wherever it applies.
+- **You review.** Now and then, ask your agent to review your saved words. It runs `tastebud catalog --guide`, checks what you already accepted and rejected, and proposes beliefs that cite your words. `/tastebud:review` opens the review UI, where you accept or reject each one, narrowing its scope if you like. Once you accept one, recall brings it back wherever it applies.
 - **Or catch up on what you already said.** `/tastebud:review` in a fresh Claude Code session reads what you typed since the last catch-up, in every project, and proposes what's worth keeping (at most 5, skill ideas too if you keep that kind) before opening the review UI. It saves only the words a proposal cites, quoting the transcript exactly, and you accept or reject each proposal. Each kind of source keeps its own place: meeting notes it can't reach from where you run it stay unread until a catch-up runs where it can. Nothing runs on a schedule.
 
 Tastebud currently installs automatic recall only for Claude Code. The MCP-only setup for Codex, Cursor, VS Code and other MCP clients provides capture only. Their agents save your words into the same store, and you review them from Claude Code or the CLI, but nothing you accept reaches those agents automatically.
@@ -94,7 +94,7 @@ tastebud review                            # review UI on http://127.0.0.1:4747
 | `tastebud thread-reply <ref> "<text>"` | Answer the owner's note on a review thread. |
 | `tastebud review` / `tastebud review listen` | The review UI (`--open` opens it in a browser, reusing one already up for the store); a long-lived listener that wakes an agent when the owner writes a note. |
 | `tastebud places` / `tastebud repoint` | Places in use and an audit of scopes that match none of your directories; propose moving a scope from one place to another. |
-| `tastebud hook prompt` / `hook preview` / `hook log` | The prompt hook; the recall judge run once on a transcript; what it picked lately and why. |
+| `tastebud hook judge` / `hook delivery` / `hook preview` / `hook log` | Judged recall for a live session and what became of its picks; the recall judge run once on a transcript; what it picked lately and why. |
 | `tastebud mcp` | The MCP server: `capture`, over stdio. |
 | `tastebud config-show` / `config-check` / `config-write` | Setup's operations: the config and its hash, validate a candidate and diff it, write it (creating the store). `config-show --guide` adds the setup interview. |
 | `tastebud init` / `tastebud seed` / `tastebud reindex` | The starter config; the demo store; rebuild the index. |
@@ -105,7 +105,7 @@ Only the owner decides, and only in the review UI. `tastebud open [ref]` prints 
 
 ## Agents
 
-**MCP.** `tastebud mcp` serves one tool, `capture`, and instructions saying when to call it: only when the owner asks the agent to remember something or plainly states a lasting rule, since a catch-up over past sessions finds the rest. The instructions and the tool's description list the store's source kinds, each with its config `description` as the line on when to save it, so a kind the owner adds changes what agents listen for; the server reads them as it starts. `said_by: "owner"` is the configured owner and the words land in the config's `conversationSourceKind`, so capture needs no lookup first. Everything else runs through the CLI: recall reaches Claude Code through the prompt hook, and an agent with a shell proposes, recalls and sets up with `tastebud`. The server never uses its own working directory: when the client offers exactly one `file://` root, that is where the agent is; otherwise `capture` takes `in` (a directory) or `at` (places).
+**MCP.** `tastebud mcp` serves one tool, `capture`, and instructions saying when to call it: only when the owner asks the agent to remember something or plainly states a lasting rule, since a catch-up over past sessions finds the rest. The instructions and the tool's description list the store's source kinds, each with its config `description` as the line on when to save it, so a kind the owner adds changes what agents listen for; the server reads them as it starts. `said_by: "owner"` is the configured owner and the words land in the config's `conversationSourceKind`, so capture needs no lookup first. Everything else runs through the CLI: recall reaches Claude Code through the plugin's judged recall, and an agent with a shell proposes, recalls and sets up with `tastebud`. The server never uses its own working directory: when the client offers exactly one `file://` root, that is where the agent is; otherwise `capture` takes `in` (a directory) or `at` (places).
 
 **Curating.** `tastebud catalog --guide` is the procedure an agent follows when you ask it to review your saved words: read the sources, check related derivations (rejected ones too), propose with citations and a conservative scope, and hand you the review link. Its "Catch up" section is what `/tastebud:review` runs: `tastebud catch-up` says, per source kind, how far earlier catch-ups read and what waits (your Claude Code messages, up to about 300k tokens a catch-up, in batches of up to ~150k tokens so a normal week is one), one Sonnet subagent per batch reads every session in it together and returns references and repeated points rather than summaries, `transcript-candidates --similar-to` finds a request you repeat, quotes are captured by reference only when a proposal cites them, and `tastebud catch-up-done` records each source kind read in full.
 
@@ -126,22 +126,14 @@ Add `--store <dir>` after `mcp`, or set `TASTEBUD_STORE` in the server's environ
 
 **The Claude Code plugin** lives in [`plugins/tastebud`](plugins/tastebud), served from this repo's marketplace. Its `bin/tastebud` runs the release binary of the plugin's version, downloaded once into `~/.cache/tastebud/<version>/` (or `$XDG_CACHE_HOME`), and is on the Bash tool's PATH, so Claude can run the CLI too. `/tastebud:review`, its only command, runs `tastebud review --open`, starting the review server for the session if it isn't up. Its server shows as `plugin:tastebud:tastebud`, and its one tool as `mcp__plugin_tastebud_tastebud__capture`.
 
-**The prompt hook.** `tastebud hook prompt` is a Claude Code `UserPromptSubmit` hook; the plugin installs it, with its `PostToolUse` and `SessionStart` companions, on by default. Recall happens in two halves:
+**Judged recall.** The plugin's hooks module, [`hooks/judged-recall.ts`](plugins/tastebud/hooks/judged-recall.ts), on by default, decides when; the CLI does the rest. Recall happens in two halves:
 
-- **Judging, in the background.** After each of your messages, and on every tenth tool call since it, an async hook starts a judge and returns at once. The judge is Sonnet through `claude -p` with no tools, settings or MCP servers, so it can't reach Tastebud. It reads your latest message, the agent's latest text and its last 12 tool calls (one line each, never their output), plus every accepted `inject` belief in scope with its trigger, and states the agent's next step before it picks. Picks below 0.35 confidence are held back. One judge runs per session at a time, at most three on the machine, each for at most 30 s.
-- **Delivery, at the next hook.** The next prompt or tool-call hook adds the waiting picks as `additionalContext`, inside 650 ms, asking the agent to say in one line when one changed what it did. Each belief goes out at most once per context: once it is sent, the judge isn't shown it again until the conversation is compacted. Picks from before a compaction are dropped.
+- **Judging, in the background.** After each message you send, and on every tenth tool call since it, the module starts `tastebud hook judge` and lets your prompt or the tool call go on. The judge is Sonnet through `claude -p` with no tools, settings or MCP servers, so it can't reach Tastebud. It reads your latest message, the agent's latest text and its last 12 tool calls (one line each, never their output), plus every accepted `inject` belief in scope with its trigger, and states the agent's next step before it picks. Picks below 0.35 confidence are held back. One judge runs per session at a time, at most three on the machine, each for at most 30 s.
+- **Delivery, with the next tool result or prompt.** The picks ride on whichever comes first, as one block asking the agent to say in one line when one changed what it did, and the module reports them with `tastebud hook delivery`. Each belief goes out at most once per context: the module passes what it sent to the next judge as `--exclude`, until the conversation is compacted or cleared. Picks from before a compaction are dropped.
 
-It never adds raw sources or rejected derivations, ignores subagents, and always exits 0. Session state lives in `<store>/.index/recall/<session>/`. The plugin skips the hooks without starting anything when there is no store. Without the plugin, add it to `~/.claude/settings.json`:
+It never adds raw sources or rejected derivations, attaches nothing inside subagents, and ignores notifications and slash commands. The pick log lives in `<store>/.index/recall/<session>/`; what was sent lives in the module's memory, so reloading the plugin can send a belief once more. Another harness can do the same with two commands: `tastebud hook judge --session <id> --in <dir> [--prompt <text>] [--exclude <id>]… --json` prints `{ requestId, picks, injection? }`, and `tastebud hook delivery --session <id> --request <requestId> --outcome delivered|stale` records what became of them.
 
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "tastebud hook prompt" }] }]
-  }
-}
-```
-
-`tastebud hook preview --transcript <session.jsonl>` runs the judge once on that session's latest moment (or on a prompt you give it) and shows its read of the next step, each pick, its confidence and reason, touching no session's state. `tastebud hook log` shows what the judge picked in recent sessions and what became of each pick: sent, held back (and why) or stale. The review UI's recall page shows the same log and never runs the judge.
+`tastebud hook preview --transcript <session.jsonl>` runs the judge once on that session's latest moment (or on a prompt you give it) and shows its read of the next step, each pick, its confidence and reason, touching no session's state. `tastebud hook log` shows what the judge picked in recent sessions and what became of each pick: waiting, sent, held back (and why) or stale. The review UI's recall page shows the same log and never runs the judge.
 
 ## `tastebud.config.ts` (reference)
 
@@ -180,13 +172,12 @@ export default {
     },
   },
 
-  hook: { limit: 3, budgetMs: 650 },
   review: { port: 4747 }, // where `tastebud review` serves and agents' links point
 };
 ```
 
 - A resolver function gets `{ cwd, source, env }` and returns place keys. It must be deterministic. `source` is set only when capturing.
-- `recall` is `inject` (the prompt hook brings it automatically, and `tastebud recall` finds it), `pull` (only `tastebud recall`, which agents run when asked) or `never` (only list, show and the review UI).
+- `recall` is `inject` (judged recall brings it automatically, and `tastebud recall` finds it), `pull` (only `tastebud recall`, which agents run when asked) or `never` (only list, show and the review UI).
 - `sources` lists the source kinds a derivation of that kind must cite. A kind you remove later is retired: its records stay readable but can't be proposed, accepted or recalled.
 - The demo's [`demo/.tastebud/tastebud.config.ts`](demo/.tastebud/tastebud.config.ts) has three full proposal prompts to copy from.
 
@@ -203,7 +194,7 @@ bun run dev:link       # `tastebud` on your PATH (~/.bun/bin) runs this checkout
 
 Then point your agent at it:
 
-- **Claude Code, keeping the plugin:** add `{"env":{"TASTEBUD_BIN":"~/.bun/bin/tastebud"}}` to `~/.claude/settings.json`. The plugin's MCP server and hook then run your checkout instead of downloading its release, in every session, so a broken checkout breaks Tastebud everywhere until you fix it or remove the variable. For the plugin's own files (the hooks and `/tastebud:review`), install it from the checkout: `claude plugin marketplace add "$PWD"`, then `claude plugin install tastebud@tastebud --config prompt_hook=true`. A local marketplace loads the plugin in place, so edits arrive with the next session or `/reload-plugins`.
+- **Claude Code, keeping the plugin:** add `{"env":{"TASTEBUD_BIN":"~/.bun/bin/tastebud"}}` to `~/.claude/settings.json`. The plugin's MCP server and recall then run your checkout instead of downloading its release, in every session, so a broken checkout breaks Tastebud everywhere until you fix it or remove the variable. For the plugin's own files (the hooks module and `/tastebud:review`), install it from the checkout: `claude plugin marketplace add "$PWD"`, then `claude plugin install tastebud@tastebud --config recall=true`. A local marketplace loads the plugin in place, so edits arrive with the next session or `/reload-plugins`.
 - **Any host, without the plugin:** register the linked command, e.g. `claude mcp add tastebud -- tastebud mcp` or `codex mcp add tastebud -- tastebud mcp`.
 
 The MCP server is a long-running process: after changing code, reconnect it (`/mcp` in Claude Code) or start a new session. `bun run dev:unlink` removes the link.

@@ -19,7 +19,7 @@ export const DECISION_OUTCOMES = ["accept", "reject", "retract", "reopen"] as co
 export const DecisionOutcomeSchema = Schema.Literals(DECISION_OUTCOMES);
 export type DecisionOutcome = (typeof DECISION_OUTCOMES)[number];
 
-/** How a derived kind reaches agents: the prompt hook and pull recall, pull recall only, or never. */
+/** How a derived kind reaches agents: judged recall and pull recall, pull recall only, or never. */
 export const RECALL_POLICIES = ["inject", "pull", "never"] as const;
 export const RecallPolicySchema = Schema.Literals(RECALL_POLICIES);
 export type RecallPolicy = (typeof RECALL_POLICIES)[number];

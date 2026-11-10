@@ -1,6 +1,6 @@
 /**
  * `tastebud mcp`: the stdio MCP server. It serves only the tools the MCP package exposes (just
- * `capture`), named as their operations. Recall reaches agents through the prompt hook, and setup and
+ * `capture`), named as their operations. Recall reaches agents through the plugin's judged recall, and setup and
  * curation run through the CLI, so an everyday session carries one Tastebud tool. What it says about
  * capturing comes from the store's source kinds, read as it starts.
  */

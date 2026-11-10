@@ -199,8 +199,8 @@ const DEMO_KINDS = `
   },`;
 
 /** The demo's kinds (belief inject, insight pull, idea never) with `place`, `hook` and the review port as given. */
-export const demoConfigText = (place: string, hook = "{ limit: 3, budgetMs: 650 }", reviewPort = TEST_REVIEW_PORT) =>
-  `export default {\n  owner: "${OWNER}",\n  place: ${place},${DEMO_KINDS}\n  hook: ${hook},\n  review: { port: ${reviewPort} },\n};\n`;
+export const demoConfigText = (place: string, reviewPort = TEST_REVIEW_PORT) =>
+  `export default {\n  owner: "${OWNER}",\n  place: ${place},${DEMO_KINDS}\n  review: { port: ${reviewPort} },\n};\n`;
 
 /**
  * A shell script standing in for the release binary: `--version` answers as this release does, because

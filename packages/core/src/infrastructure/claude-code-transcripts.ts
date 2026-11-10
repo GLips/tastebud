@@ -3,7 +3,7 @@
  * Subagent transcripts nest a level deeper and are not listed. Every file read must resolve, symlinks
  * followed, inside the projects directory.
  */
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 
 import { Effect } from "effect";
@@ -96,6 +96,35 @@ export const listClaudeCodeTranscripts = (sinceMs: number) =>
 export const readClaudeCodeTranscriptFile = (path: string) =>
   Effect.tryPromise({ try: () => readFile(path, "utf8"), catch: readFailed(path) }).pipe(
     Effect.map((text) => text.split("\n")),
+  );
+
+/** The recall judge never reads further back than this; its window is the latest exchange. */
+const TRANSCRIPT_TAIL_BYTES = 1024 * 1024;
+
+const readTailText = async (path: string) => {
+  const handle = await open(path, "r");
+  try {
+    const { size } = await handle.stat();
+    const start = Math.max(0, size - TRANSCRIPT_TAIL_BYTES);
+    const buffer = Buffer.alloc(size - start);
+    await handle.read(buffer, 0, buffer.length, start);
+    return { text: buffer.toString("utf8"), cut: start > 0 };
+  } finally {
+    await handle.close();
+  }
+};
+
+/**
+ * The whole lines in the last MiB of a transcript, which can run to tens of megabytes. The first is
+ * dropped when the read starts mid-file, and whatever follows the last newline as still being written.
+ */
+export const readClaudeCodeTranscriptTail = (path: string) =>
+  Effect.tryPromise({ try: () => readTailText(path), catch: readFailed(path) }).pipe(
+    Effect.map(({ text, cut }) => {
+      const lines = text.split("\n");
+      lines.pop();
+      return cut ? lines.slice(1) : lines;
+    }),
   );
 
 const findTranscript = async (session: string) => {

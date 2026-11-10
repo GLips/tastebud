@@ -7,10 +7,8 @@ import { Predicate, Result, Schema } from "effect";
 
 import {
   DEFAULT_DERIVED_KINDS,
-  DEFAULT_HOOK_SETTINGS,
   DEFAULT_SOURCE_KINDS,
   type DerivedKindDefinition,
-  type HookSettings,
   type SourceKindDefinition,
   type TasteCatalog,
 } from "#core/domains/kind-catalog/index.ts";
@@ -53,7 +51,6 @@ export type TastebudConfig = Readonly<{
         }>
     >
   >;
-  hook?: Readonly<{ limit?: number; budgetMs?: number }>;
   review?: Readonly<{ port?: number }>;
 }>;
 
@@ -74,7 +71,6 @@ export interface LoadedTastebudConfig {
   readonly ownerName: string;
   readonly resolver: PlaceResolverSetting;
   readonly catalog: TasteCatalog;
-  readonly hook: HookSettings;
   readonly review: ReviewSettings;
 }
 
@@ -90,7 +86,6 @@ const KindKey = Schema.String.check(
   Schema.isPattern(KIND_KEY_PATTERN, { message: "kind keys match ^[a-z][a-z0-9-]*$" }),
 );
 const labelFields = { singular: NonEmpty, plural: NonEmpty, description: Schema.optionalKey(Schema.String) };
-const PositiveNumber = Schema.Finite.check(Schema.isGreaterThan(0));
 
 /**
  * Only its being a function is checkable before it runs; the declared contract is what the owner
@@ -120,12 +115,6 @@ export const TastebudConfigFileSchema = Schema.Struct({
         acceptLabel: NonEmpty,
       }),
     ),
-  ),
-  hook: Schema.optionalKey(
-    Schema.Struct({
-      limit: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-      budgetMs: Schema.optionalKey(PositiveNumber),
-    }),
   ),
   review: Schema.optionalKey(
     Schema.Struct({ port: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))) }),
@@ -197,7 +186,6 @@ export const loadedTastebudConfigOf = (
     ownerName: file.ownerName ?? file.owner.slice("human:".length),
     resolver: resolverSettingOf(file.place),
     catalog: catalog.success,
-    hook: { ...DEFAULT_HOOK_SETTINGS, ...file.hook },
     review: { ...DEFAULT_REVIEW_SETTINGS, ...file.review },
   });
 };
@@ -234,9 +222,6 @@ export default {
   //   idea:   { singular: "idea", plural: "ideas", sources: ["memory"], recall: "never",
   //             acceptLabel: "Worth doing", proposalPrompt: "Propose an idea when …" },
   // },
-
-  // The prompt hook injects at most \`limit\` items and gives up after \`budgetMs\`.
-  hook: { limit: 3, budgetMs: 650 },
 
   // \`tastebud review\` serves the UI on this port, and links from agents point at it.
   review: { port: 4747 },

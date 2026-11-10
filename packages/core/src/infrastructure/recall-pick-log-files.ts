@@ -1,9 +1,14 @@
 /**
- * Reading judged recall's per-session files for inspection. Read-only: the hooks and the judge own
- * every write. Paths are the "/"-joined store-relative ones the recall-session domain builds.
+ * Judged recall's per-session pick logs on disk. Paths are the "/"-joined store-relative ones the
+ * recall-session domain builds; lines are JSON the caller encoded.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { Effect } from "effect";
+
+import { writeFileAtomicSync } from "./record-files.ts";
+import { StoreWriteFailed } from "./store-errors.ts";
 
 export interface RecallSessionDirectory {
   readonly sessionId: string;
@@ -33,4 +38,21 @@ export const readStoreJsonLines = (root: string, relativePath: string): Array<st
   return readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => line.trim() !== "");
+};
+
+/**
+ * Appends `line` in one write, then keeps the newest `limit` lines. A trim racing another append can
+ * drop that line; a log line is inspection history, so the loss is accepted.
+ */
+export const appendBoundedStoreJsonLine = (root: string, relativePath: string, line: string, limit: number) => {
+  const path = join(root, relativePath);
+  return Effect.try({
+    try: () => {
+      mkdirSync(dirname(path), { recursive: true });
+      appendFileSync(path, `${line}\n`);
+      const lines = readStoreJsonLines(root, relativePath);
+      if (lines.length > limit) writeFileAtomicSync(path, `${lines.slice(-limit).join("\n")}\n`);
+    },
+    catch: (error) => new StoreWriteFailed({ path, problem: String(error) }),
+  });
 };

@@ -33,7 +33,7 @@ tastebud list --kind belief --status accepted --place github.com/acme/billing-ap
 
 From `apps/checkout` the context is `github.com/acme/web::apps/checkout`. There you get the global beliefs, the `acme/web` ones (the repo root covers its subdirectories), and "In checkout, never show a price the server hasn't confirmed". That last one was proposed from checkout, so its scope defaulted to the whole repo; Dana narrowed it to `apps/checkout` when they accepted it. At `billing-api` you get the global beliefs plus the billing ones (integer cents, a real Postgres) and nothing from `acme/web`.
 
-Only `inject` kinds like beliefs reach agents through the prompt hook. Insights and ideas don't.
+Only `inject` kinds like beliefs reach agents through judged recall. Insights and ideas don't.
 
 ## 3. Recall, rejections included
 

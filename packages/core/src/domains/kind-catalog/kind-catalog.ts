@@ -7,7 +7,7 @@ import { Effect } from "effect";
 
 import type { PlaceResolverName, RecallPolicy } from "#core/domains/taste-vocabulary/index.ts";
 
-import type { CatalogView, HookSettings } from "./catalog-view.ts";
+import type { CatalogView } from "./catalog-view.ts";
 import { KindNotRecallable, RetiredKind, UnknownKind } from "./errors.ts";
 import { BELIEF_PROPOSAL_PROMPT } from "./kind-prompts.ts";
 
@@ -61,8 +61,6 @@ export const DEFAULT_DERIVED_KINDS: ReadonlyArray<DerivedKindDefinition> = [
     proposalPrompt: BELIEF_PROPOSAL_PROMPT,
   },
 ];
-
-export const DEFAULT_HOOK_SETTINGS: HookSettings = { limit: 3, budgetMs: 650 };
 
 export const findSourceKind = (catalog: TasteCatalog, key: string): SourceKindDefinition | undefined =>
   catalog.sourceKinds.find((kind) => kind.key === key);
@@ -143,7 +141,6 @@ export const buildCatalogView = (input: {
   readonly ownerName: string;
   readonly resolver: PlaceResolverName;
   readonly catalog: TasteCatalog;
-  readonly hook: HookSettings;
 }): CatalogView => ({
   owner: input.owner,
   ownerName: input.ownerName,
@@ -153,5 +150,4 @@ export const buildCatalogView = (input: {
   ...(input.catalog.conversationSourceKind !== undefined && {
     conversationSourceKind: input.catalog.conversationSourceKind,
   }),
-  hook: input.hook,
 });

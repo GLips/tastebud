@@ -38,8 +38,8 @@ Match on tags with `Match.valueTags`, `Effect.catchTag` or `Effect.catchTags`. C
 
 Trust internal code: no try/catch or defensive checks for what cannot happen. Decode at boundaries: store
 files, `tastebud.config.ts`, SQLite rows, MCP arguments and process input are decoded with Effect Schema and fail
-as typed errors. Defects (bugs) propagate. The one deliberate exception is the prompt hook, which must never
-break a prompt: `run-prompt-hook.ts` runs with `Effect.runPromiseExit` and stays silent on failure.
+as typed errors. Defects (bugs) propagate. Judged recall must never break a prompt: its
+Claude Code hooks module passes an event on untouched when its own hook fails.
 
 Review receives failures as a `ReviewOutcome` envelope (`shared/review-outcome.ts`); `unwrapReviewOutcome`
 turns a failed one into a `ReviewQueryError` that `QueryErrorAlert` titles by category.

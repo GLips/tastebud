@@ -11,7 +11,7 @@ import { type LoadedTastebudConfig, TASTEBUD_CONFIG_FILE } from "#core/domains/s
 import { TasteStoreRoot } from "#core/features/record-store/index.server.ts";
 import { hashStoreConfigText, readStoreConfigText } from "#core/infrastructure/store-config-module.ts";
 
-/** A loaded config as agents read it: the kinds, owner, resolver and hook, plus the review port. */
+/** A loaded config as agents read it: the kinds, owner and resolver, plus the review port. */
 export const TastebudConfigViewSchema = Schema.Struct({
   catalog: CatalogViewSchema,
   reviewPort: Schema.Finite,
@@ -24,7 +24,6 @@ export const tastebudConfigViewOf = (config: LoadedTastebudConfig): TastebudConf
     ownerName: config.ownerName,
     resolver: config.resolver.name,
     catalog: config.catalog,
-    hook: config.hook,
   }),
   reviewPort: config.review.port,
 });

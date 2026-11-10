@@ -1,6 +1,6 @@
 /**
  * `recall-explain`: why one derivation, named by ref or found by text, would or would not reach an
- * agent here. It applies recall's and the hook's own eligibility rules, so it never disagrees with
+ * agent here. It applies recall's and the recall judge's own eligibility rules, so it never disagrees with
  * them; it can't judge text relevance for a prompt it was never given.
  */
 import { Effect, Schema } from "effect";
@@ -22,7 +22,7 @@ import { TasteStore } from "#core/features/record-store/index.server.ts";
 import { OptionalTrimmedText } from "#core/shared/input-text.ts";
 import { InvalidTasteInput } from "#core/shared/invalid-taste-input.ts";
 
-import { hookInjectKindsAt } from "./build-hook-payload.ts";
+import { recallJudgeKindsAt } from "./recall-judge-input.ts";
 import {
   classifyRecallEligibility,
   DEFAULT_RECALL_LIMIT,
@@ -39,7 +39,7 @@ export const ExplainRecallInput = Schema.Struct({
 });
 export type ExplainRecallInput = typeof ExplainRecallInput.Type;
 
-/** Recall returns it here; `injected` when the hook may also send it, for a prompt that matches. */
+/** Recall returns it here; `injected` when the recall judge is also shown it, and may send it. */
 const RecallReachedItemSchema = Schema.Struct({
   ...DerivationSummarySchema.fields,
   outcome: Schema.Literals(["injected", "recalled"]),
@@ -70,18 +70,18 @@ export type RecallExplainResult = typeof RecallExplainResultSchema.Type;
 
 const explainOne = (
   view: ViewSource,
-  rules: { readonly recall: RecallEligibilityRules; readonly hook: RecallEligibilityRules },
+  rules: { readonly recall: RecallEligibilityRules; readonly judge: RecallEligibilityRules },
   derivation: DerivationRecord,
   score: number,
 ): RecallExplainItem => {
   const summary = summarizeDerivation(view, derivation);
   const recall = classifyRecallEligibility(view, rules.recall, derivation);
   if (recall.section === "excluded") return { ...summary, outcome: "excluded", exclusion: recall.exclusion };
-  const hook = classifyRecallEligibility(view, rules.hook, derivation);
+  const judged = classifyRecallEligibility(view, rules.judge, derivation);
   return {
     ...summary,
-    // The hook sends only accepted items; an item it would send is also one recall returns here.
-    outcome: hook.section === "accepted" ? "injected" : "recalled",
+    // The judge is shown only accepted items; one it is shown is also one recall returns here.
+    outcome: judged.section === "accepted" ? "injected" : "recalled",
     section: recall.section,
     explanation: { policy: recall.kind.recall, status: summary.status, matchedPlace: recall.matchedPlace, score },
   };
@@ -102,7 +102,7 @@ export const explainRecallEligibility = Effect.fn("recall.explainRecallEligibili
   const view: ViewSource = { snapshot, catalog };
   const rules = {
     recall: { kinds, context, history: input.history === true },
-    hook: { kinds: hookInjectKindsAt(catalog, context), context, history: false },
+    judge: { kinds: recallJudgeKindsAt(catalog, context), context, history: false },
   };
   const matches =
     ref !== undefined

@@ -188,7 +188,8 @@ function HowItBehaves({
           </FactRow>
           <FactRow label="Each prompt">
             <Text size="sm">
-              Up to {catalog.hook.limit} items · within {catalog.hook.budgetMs} ms · only where the agent works
+              A judge picks what bears on the next step, in the background · sent once per context · only where the
+              agent works
             </Text>
           </FactRow>
           {catalog.derivedKinds.map((kind) => (

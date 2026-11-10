@@ -17,7 +17,7 @@ const kindLines = (catalog: CatalogView) => [
 
 const renderConfigView = (view: TastebudConfigView) =>
   [
-    `Owner ${view.catalog.owner} · resolver ${view.catalog.resolver} · hook limit ${view.catalog.hook.limit}, ${view.catalog.hook.budgetMs} ms · review port ${view.reviewPort}`,
+    `Owner ${view.catalog.owner} · resolver ${view.catalog.resolver} · review port ${view.reviewPort}`,
     section("Kinds", kindLines(view.catalog)),
   ].join("\n\n");
 

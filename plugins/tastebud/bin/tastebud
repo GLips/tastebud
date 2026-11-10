@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Claude Code plugin's tastebud: the MCP server, the hooks and the Bash tool (bin/ is on its PATH) all
+# The Claude Code plugin's tastebud: the MCP server, the hooks module and the Bash tool (bin/ is on its PATH) all
 # run this, and so does the npm package's launcher. It execs the release binary of the package's version,
 # downloading it once through install.sh; after that it runs offline. SessionStart calls it first so the
 # download rarely lands on MCP startup.

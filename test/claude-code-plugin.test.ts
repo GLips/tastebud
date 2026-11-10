@@ -1,16 +1,15 @@
 /**
  * The Claude Code plugin in plugins/tastebud as Claude Code runs it: its manifest and install lines in step
- * with the release, `bin/tastebud` fetching that release once, the prompt hook's gate, and the whole loop
- * from a capture over the plugin's MCP server to the hook recalling the accepted belief. Under TASTEBUD_TEST_BINARY the served release is that compiled binary.
+ * with the release, `bin/tastebud` fetching that release once, the judged-recall mod's commands, and the whole
+ * loop from a capture over the plugin's MCP server to recall finding the accepted belief. Under TASTEBUD_TEST_BINARY the served release is that compiled binary.
  */
 import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { agentHostConnectLinesFor, shellQuotedWord } from "@tastebud/core/agent-hosts";
-import { TASTEBUD_CONFIG_FILE } from "@tastebud/core/store-config";
 import { TASTEBUD_VERSION } from "@tastebud/core/taste-vocabulary";
 import { Schema } from "effect";
 
@@ -29,7 +28,6 @@ import {
 const REPO = join(import.meta.dir, "..");
 const PLUGIN = join(REPO, "plugins/tastebud");
 const SHIM = join(PLUGIN, "bin/tastebud");
-const PROMPT_HOOK = join(PLUGIN, "hooks/prompt-hook.sh");
 
 const HookCommandsSchema = Schema.Array(
   Schema.Struct({
@@ -56,7 +54,7 @@ const decodeMcpServers = Schema.decodeUnknownSync(
 );
 const decodeHooks = Schema.decodeUnknownSync(
   Schema.fromJsonString(
-    Schema.Struct({ hooks: Schema.Struct({ SessionStart: HookCommandsSchema, UserPromptSubmit: HookCommandsSchema }) }),
+    Schema.Struct({ hooks: Schema.Struct({ SessionStart: HookCommandsSchema }), modules: Schema.Array(Schema.String) }),
   ),
 );
 const readText = (path: string) => readFileSync(path, "utf8");
@@ -117,16 +115,18 @@ test("the plugin, its marketplace and the README carry this release and the shar
 test("the plugin's MCP server and hooks run commands the CLI has", () => {
   const servers = decodeMcpServers(readText(join(PLUGIN, ".mcp.json")));
   expect(servers.mcpServers).toEqual({ tastebud: { command: "${CLAUDE_PLUGIN_ROOT}/bin/tastebud", args: ["mcp"] } });
-  const { hooks } = decodeHooks(readText(join(PLUGIN, "hooks/hooks.json")));
+  const { hooks, modules } = decodeHooks(readText(join(PLUGIN, "hooks/hooks.json")));
   const warmUp = hooks.SessionStart[0]?.hooks[0];
   expect(warmUp?.command).toStartWith('"${CLAUDE_PLUGIN_ROOT}/bin/tastebud" --version >/dev/null');
   expect(warmUp?.async).toBe(true);
-  expect(hooks.UserPromptSubmit[0]?.hooks[0]?.command).toBe('"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-hook.sh"');
-  expect(readFileSync(PROMPT_HOOK, "utf8")).toContain('exec "$tastebud_binary" hook prompt\n');
-  expect(readFileSync(PROMPT_HOOK, "utf8")).toContain(`/${TASTEBUD_CONFIG_FILE}" ]`);
+  // The mod runs these two; their flags are what it passes.
+  const mod = readText(join(PLUGIN, "hooks", modules[0] ?? ""));
+  for (const flag of ['"judge"', '"delivery"', '"--session"', '"--in"', '"--prompt"', '"--exclude"', '"--request"'])
+    expect(mod).toContain(flag);
   for (const args of [
     ["mcp", "--help"],
-    ["hook", "prompt", "--help"],
+    ["hook", "judge", "--help"],
+    ["hook", "delivery", "--help"],
     ["config-show", "--guide", "--help"],
     ["--version"],
   ])
@@ -161,31 +161,6 @@ test("TASTEBUD_BIN runs a checkout instead of the release, with no download, and
   const bareName = await runScript(SHIM, ["--version"], { ...unreachable, TASTEBUD_BIN: "tastebud" });
   expect({ exitCode: bareName.exitCode, stdout: bareName.stdout }).toEqual({ exitCode: 1, stdout: "" });
   expect(bareName.stderr).toContain("must be a path");
-});
-
-test("the prompt hook starts tastebud only when it is on, a store exists and the binary is already there", async () => {
-  const store = makeTemporaryDirectory("plugin-store");
-  const noStore = join(store, "missing");
-  writeFileSync(join(store, TASTEBUD_CONFIG_FILE), "export default {};\n");
-  const withBinary = cacheWithBinary(FAKE_BINARY);
-  const event = '{"prompt":"hi"}';
-  const hook = (env: Record<string, string>) =>
-    runScript(PROMPT_HOOK, [], { XDG_CACHE_HOME: withBinary, TASTEBUD_STORE: store, ...env }, event);
-
-  expect(await hook({})).toEqual({ exitCode: 0, stdout: `ran hook prompt <${event}>\n`, stderr: "" });
-  expect((await hook({ CLAUDE_PLUGIN_OPTION_PROMPT_HOOK: "true" })).stdout).toBe(`ran hook prompt <${event}>\n`);
-  // As settings.json's env sets it: no shell has expanded the ~.
-  const tildeStore = { HOME: dirname(store), TASTEBUD_STORE: `~/${basename(store)}` };
-  expect((await hook(tildeStore)).stdout).toBe(`ran hook prompt <${event}>\n`);
-  const silent = await Promise.all(
-    [
-      { CLAUDE_PLUGIN_OPTION_PROMPT_HOOK: "false" },
-      { TASTEBUD_STORE: noStore },
-      // No download on a prompt: with nothing cached and no release to reach, it is silent at once.
-      { XDG_CACHE_HOME: cacheWithBinary(undefined), TASTEBUD_INSTALL_BASE_URL: "http://127.0.0.1:9" },
-    ].map(hook),
-  );
-  for (const result of silent) expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
 });
 
 /** What the release archive holds: the compiled binary under TASTEBUD_TEST_BINARY, else a script running source. */

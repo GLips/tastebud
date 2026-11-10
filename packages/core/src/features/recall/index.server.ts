@@ -1,4 +1,3 @@
-export { buildHookPayload, hookInjectKindsAt } from "./operations/build-hook-payload.ts";
 export {
   ExplainRecallInput,
   RecallExplainResultSchema,
@@ -14,9 +13,20 @@ export type { RecallJudgePreview } from "./operations/recall-judge-preview.ts";
 export { RecallPickLogInput, RecallPickLogResultSchema, readRecallPickLog } from "./operations/recall-pick-log.ts";
 export type { RecallPickLogEntry, RecallPickLogResult } from "./operations/recall-pick-log.ts";
 export {
+  judgeRecallForSession,
+  RecallDeliveryInput,
+  RecallDeliveryResultSchema,
+  RecallSessionJudgeInput,
+  RecallSessionJudgeResultSchema,
+  recordRecallDelivery,
+} from "./operations/recall-session-judge.ts";
+export type { RecallSessionJudgeResult } from "./operations/recall-session-judge.ts";
+export {
+  renderRecallDeliveryText,
   renderRecallExplainText,
   renderRecallJudgePreviewText,
   renderRecallPickLogText,
+  renderRecallSessionJudgeText,
   renderRecallText,
 } from "./operations/recall-text.ts";
 export {

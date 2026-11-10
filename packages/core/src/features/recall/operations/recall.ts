@@ -1,5 +1,5 @@
 /**
- * Pull recall, and the eligibility the hook shares. Eligibility is the same everywhere: a derivation of a selected kind
+ * Pull recall, and the eligibility the recall judge shares. Eligibility is the same everywhere: a derivation of a selected kind
  * whose effective scope is global or covers a context place. Each hit says why it is here, and
  * close matches that were left out say why not.
  */
@@ -80,7 +80,7 @@ export type RecallEligibility =
     }
   | { readonly section: "excluded"; readonly exclusion: RecallExclusionReason };
 
-/** Pure: the one eligibility rule behind recall, the hook and `recall-explain`. Text relevance aside. */
+/** Pure: the one eligibility rule behind recall, the recall judge and `recall-explain`. Text relevance aside. */
 export const classifyRecallEligibility = (
   view: ViewSource,
   rules: RecallEligibilityRules,

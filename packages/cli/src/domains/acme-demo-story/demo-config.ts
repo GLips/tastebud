@@ -111,7 +111,5 @@ export default {
       proposalPrompt: ${templateLiteral(IDEA_PROPOSAL_PROMPT)},
     },
   },
-
-  hook: { limit: 3, budgetMs: 650 },
 };
 `;

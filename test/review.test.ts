@@ -57,7 +57,7 @@ const startTastebudReview = async (store: string, port: number) => {
 
 /** A pending belief in a fresh store, proposed as an agent would. */
 const storeWithPendingBelief = async (reviewPort?: number) => {
-  const store = await makeTestStore(demoConfigText(`"directories"`, undefined, reviewPort));
+  const store = await makeTestStore(demoConfigText(`"directories"`, reviewPort));
   const caller = await callerFor(store, { cwd: makeTemporaryDirectory("work") });
   const source = await captureOwnerWords(store, caller, "Name every export after its domain.");
   const { derivation } = await runOperation(

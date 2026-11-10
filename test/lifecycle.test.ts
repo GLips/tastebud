@@ -23,8 +23,8 @@ const WEB = "github.com/acme/web::";
 const CHECKOUT = "github.com/acme/web::apps/checkout";
 
 /** A demo-kind store, the two acme repos, and callers standing in each. */
-const makeAcmeWorld = async (hook?: string) => {
-  const root = await makeTestStore(demoConfigText(`"git"`, hook));
+const makeAcmeWorld = async () => {
+  const root = await makeTestStore(demoConfigText(`"git"`));
   const web = makeGitRepo("git@github.com:acme/web.git", ["apps/checkout"]);
   const billing = makeGitRepo("https://github.com/acme/billing-api.git");
   return {
@@ -86,8 +86,8 @@ describe("lifecycle", () => {
     expect(viaIn.accepted.map((hit) => hit.id)).toEqual([belief.id]);
   });
 
-  test("a never kind is listed but not recalled, and only inject kinds reach the hook", async () => {
-    const { root, inWeb } = await makeAcmeWorld("{ limit: 2, budgetMs: 650 }");
+  test("a never kind is listed but not recalled, and only inject kinds reach the recall judge", async () => {
+    const { root, inWeb } = await makeAcmeWorld();
     const memory = await captureOwnerWords(root, inWeb, "Checkout forms must stay short.");
     const quote = await captureOwnerWords(root, inWeb, "Our buyers abandon long checkout forms.", "call-quote");
     const derive = (kind: string, statement: string, supports: string) =>

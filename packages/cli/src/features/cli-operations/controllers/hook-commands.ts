@@ -1,13 +1,19 @@
-/** `tastebud hook prompt`, `hook preview`, `hook log` and `tastebud mcp`: how agents' harnesses reach Tastebud. */
+/** `tastebud hook judge`, `hook delivery`, `hook preview`, `hook log` and `tastebud mcp`: how agents' harnesses reach Tastebud. */
 import { resolve } from "node:path";
 
-import { Effect, Option } from "effect";
+import { Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
-import { runTastebudHookPrompt } from "#cli/features/prompt-hook/index.server.ts";
 import { serveTastebudMcp } from "#cli/infrastructure/mcp-server.ts";
 import { processCurrentDirectory } from "#cli/infrastructure/process-arguments.ts";
-import { contextFlags, definedFields, jsonFlag, optionalTextFlag, storeFlag } from "#cli/shared/cli-flags.ts";
+import {
+  contextFlags,
+  definedFields,
+  jsonFlag,
+  optionalTextFlag,
+  repeatableTextFlag,
+  storeFlag,
+} from "#cli/shared/cli-flags.ts";
 
 import { describedAs, runCliOperation } from "./run-cli-operation.ts";
 
@@ -58,20 +64,47 @@ const hookLogCommand = Command.make(
   ({ json, store, ...flags }) => runCliOperation("hook-log", definedFields(flags), { store, json }),
 ).pipe(describedAs("hook-log"));
 
-// `main.ts` runs the hook before this tree loads; this registration is what `tastebud hook --help` lists.
-const hookPromptCommand = Command.make("prompt", { store: storeFlag }, ({ store }) =>
-  Effect.promise(() => runTastebudHookPrompt(Option.getOrUndefined(store))),
-).pipe(
-  Command.withDescription(
-    'Claude Code UserPromptSubmit hook: reads the event JSON on stdin, prints what to inject, always exits 0. Install: {"type":"command","command":"tastebud hook prompt"}',
-  ),
-);
+const hookJudgeCommand = Command.make(
+  "judge",
+  {
+    session: Flag.String("session").pipe(Flag.withDescription("The Claude Code session id")),
+    in: optionalTextFlag("in", "The session's working directory (default: the current directory)"),
+    prompt: optionalTextFlag("prompt", "The owner's message just sent; given, the run is on the prompt"),
+    exclude: repeatableTextFlag("exclude", "A belief id already sent in this context"),
+    transcript: optionalTextFlag("transcript", "The session's transcript (default: found by the session id)"),
+    json: jsonFlag,
+    store: storeFlag,
+  },
+  ({ json, store, transcript, ...flags }) =>
+    runCliOperation(
+      "hook-judge",
+      {
+        ...definedFields(flags),
+        ...(Option.isSome(transcript) && { transcript: resolve(processCurrentDirectory(), transcript.value) }),
+      },
+      { store, json },
+    ),
+).pipe(describedAs("hook-judge"));
+
+const hookDeliveryCommand = Command.make(
+  "delivery",
+  {
+    session: Flag.String("session").pipe(Flag.withDescription("The Claude Code session id")),
+    request: Flag.String("request").pipe(Flag.withDescription("The requestId `hook judge` printed")),
+    outcome: Flag.Literals("outcome", ["delivered", "stale"]).pipe(
+      Flag.withDescription("delivered: handed to the agent; stale: dropped because the context was compacted first"),
+    ),
+    json: jsonFlag,
+    store: storeFlag,
+  },
+  ({ json, store, ...flags }) => runCliOperation("hook-delivery", definedFields(flags), { store, json }),
+).pipe(describedAs("hook-delivery"));
 
 export const hookCommand = Command.make("hook").pipe(
   Command.withDescription(
-    "Agent hooks: `prompt` to install, `preview` to run the recall judge once, `log` for what it picked",
+    "Judged recall: `judge` and `delivery` for a session's harness (the Claude Code plugin runs them), `preview` to run the recall judge once, `log` for what it picked",
   ),
-  Command.withSubcommands([hookPromptCommand, hookPreviewCommand, hookLogCommand]),
+  Command.withSubcommands([hookJudgeCommand, hookDeliveryCommand, hookPreviewCommand, hookLogCommand]),
 );
 
 export const mcpCommand = Command.make("mcp", { store: storeFlag }, ({ store }) =>

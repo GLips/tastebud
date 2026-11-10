@@ -15,8 +15,6 @@ export {
 export { pinTasteStoreForThisProcess, resolveTasteStoreRoot, ReviewPortTaken } from "@tastebud/core/host";
 export { provideTasteStore, TasteStore } from "@tastebud/core/record-store";
 export { countStoreRecordFiles, requireNoStoreRecords, writeTastebudConfigText } from "@tastebud/core/store-setup";
-export { buildHookPayload } from "@tastebud/core/recall";
-export { resolveTasteContext } from "@tastebud/core/place-context";
 export {
   LISTEN_HEARTBEAT_MS,
   LISTEN_POLL_MS,

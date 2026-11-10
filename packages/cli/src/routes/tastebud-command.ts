@@ -1,5 +1,5 @@
 import { TASTEBUD_VERSION } from "@tastebud/core/taste-vocabulary";
-/** The full command tree and its runner. `main.ts` loads this for everything but the prompt hook. */
+/** The full command tree and its runner. */
 import { Cause, Effect, Exit } from "effect";
 import { Command } from "effect/cli";
 

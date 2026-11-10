@@ -11,6 +11,7 @@ import type { ExcludedRecallHit, RecallHit, RecallResult } from "#core/domains/r
 import type { RecallExplainItem, RecallExplainResult } from "./recall-explain.ts";
 import type { RecallJudgePreview } from "./recall-judge-preview.ts";
 import type { RecallPickLogEntry, RecallPickLogResult } from "./recall-pick-log.ts";
+import type { RecallDeliveryResult, RecallSessionJudgeResult } from "./recall-session-judge.ts";
 
 const explain = (hit: RecallHit) =>
   `${hit.explanation.policy}, matched ${hit.explanation.matchedPlace}${hit.explanation.score === 0 ? "" : `, score ${hit.explanation.score.toFixed(2)}`}`;
@@ -68,8 +69,8 @@ export const renderRecallText = (result: RecallResult) =>
   ].join("\n\n");
 
 const RECALL_EXPLAIN_OUTCOME_WORDING: Record<RecallExplainItem["outcome"], string> = {
-  injected: "the hooks send it when the recall judge picks it, and recall returns it when the words match",
-  recalled: "recall returns it when the words match; the hook never sends it here",
+  injected: "sent to the agent when the recall judge picks it, and recall returns it when the words match",
+  recalled: "recall returns it when the words match; the recall judge never sees it here",
   excluded: "never reaches an agent here",
 };
 
@@ -106,7 +107,7 @@ export const renderRecallJudgePreviewText = (preview: RecallJudgePreview) => {
       formatContextLine(preview.context),
       "",
       preview.context.origin === "unknown"
-        ? "(no judge ran: the context is unknown, so the hooks send nothing here)"
+        ? "(no judge ran: the context is unknown, so nothing is sent here)"
         : "(no judge ran: no accepted belief of an inject kind applies here)",
     ].join("\n");
   return [
@@ -119,10 +120,10 @@ export const renderRecallJudgePreviewText = (preview: RecallJudgePreview) => {
 };
 
 const LOGGED_PICK_WORDING = {
+  waiting: "not sent: no tool call or prompt came to carry it",
   delivered: "sent",
   stale: "stale, the context was compacted first",
   "below-threshold": "below the threshold",
-  "already-delivered": "already sent in this context",
   "output-budget": "past the output budget",
 } as const;
 
@@ -139,7 +140,7 @@ const formatPickLogEntry = (
   { sessionId, record }: RecallPickLogEntry,
   statements: RecallPickLogResult["statements"],
 ) => {
-  const head = `${record.at}  session ${sessionId}, generation ${record.generation}, on ${record.toolUseId === undefined ? "the prompt" : "a tool call"}`;
+  const head = `${record.at}  session ${sessionId}, on ${record.trigger === "prompt" ? "the prompt" : "the tool calls"}`;
   if (record.type === "judge-failed") return `${head}\n  judge failed: ${record.message}`;
   return [
     head,
@@ -147,6 +148,12 @@ const formatPickLogEntry = (
     ...(record.picks.length === 0 ? ["  (no picks)"] : record.picks.map((pick) => formatLoggedPick(pick, statements))),
   ].join("\n");
 };
+
+export const renderRecallSessionJudgeText = (result: RecallSessionJudgeResult) =>
+  result.injection ?? "(nothing to send)";
+
+export const renderRecallDeliveryText = (result: RecallDeliveryResult) =>
+  `Logged run ${result.request} as ${result.outcome}.`;
 
 export const renderRecallPickLogText = (result: RecallPickLogResult) =>
   [

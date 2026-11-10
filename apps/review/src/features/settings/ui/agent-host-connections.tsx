@@ -62,9 +62,9 @@ const HOST_NAMES: Record<AgentHost, string> = {
   "other-mcp": "Other MCP client",
 };
 
-/** What each host gets: only Claude Code's plugin has the prompt hook and /tastebud:review. */
+/** What each host gets: only Claude Code's plugin has judged recall and /tastebud:review. */
 const HOST_GETS: Record<AgentHost, string> = {
-  "claude-code": "Prompt hook · capture · review",
+  "claude-code": "Judged recall · capture · review",
   codex: "Capture · recall",
   cursor: "Capture · recall",
   vscode: "Capture · recall",
