@@ -304,7 +304,7 @@ declareTasteOperation({
 | `show` | agent | One record with its evidence, decisions, thread, reverse links, and proposed and effective scope. |
 | `thread-reply` | agent | Append an agent entry to a derivation's thread. |
 | `hook-preview` | agent | Runs the recall judge once on a transcript's latest moment (or a prompt) here: its next step and every pick with confidence, reason and whether it would be sent. Reads and writes no session state. |
-| `hook-judge` | agent | Judged recall for a live session: builds the window from its transcript (and the prompt just sent), judges the accepted `inject` beliefs in scope minus `exclude`, logs the run and returns `{requestId, picks, injection?}`. No beliefs in scope: no model runs and nothing is logged. |
+| `hook-judge` | agent | Judged recall for a live session: builds the window from its transcript (and the prompt just sent), judges the accepted `inject` beliefs in scope (where the session is, widened by the places of files its recent tool calls touched) minus `exclude`, logs the run and returns `{requestId, picks, injection?}`. No beliefs in scope: no model runs and nothing is logged. |
 | `hook-delivery` | agent | Records what became of a `hook-judge` run's picks: `delivered` or `stale`. |
 | `hook-log` | agent | The pick log, newest first, across sessions or for one: each judge run's next step and picks with their outcomes (`waiting`, `delivered`, `stale`, `discarded` with `below-threshold` / `output-budget`) and trigger (`prompt` or `tool-calls`), and judge failures. |
 | `places` | agent | Places in use, with counts by kind and status; the resolved context for a dir; the scope audit (§6). |

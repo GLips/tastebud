@@ -18,7 +18,7 @@ import { judgeRecallWindow } from "#core/features/recall-judging/index.server.ts
 import { TasteStore } from "#core/features/record-store/index.server.ts";
 import { OptionalTrimmedText, OptionalTrimmedTextList } from "#core/shared/input-text.ts";
 
-import { readRecallJudgeWindow, recallJudgeBeliefsAt } from "./recall-judge-input.ts";
+import { readRecallJudgeMoment, recallJudgeBeliefsAt } from "./recall-judge-input.ts";
 
 export const RecallJudgePreviewInput = Schema.Struct({
   transcript: OptionalTrimmedText.annotate({
@@ -40,6 +40,7 @@ const PreviewPickSchema = Schema.Struct({
 });
 
 export const RecallJudgePreviewSchema = Schema.Struct({
+  /** Where the session is, widened by the places of files the window's tool calls touched. */
   context: TasteContextSchema,
   window: RecallJudgeWindowSchema,
   /** What the judge was shown. */
@@ -60,8 +61,11 @@ export const previewRecallJudge = Effect.fn("recall.previewRecallJudge")(functio
   caller: TasteCaller,
 ) {
   const store = yield* TasteStore;
-  const context = yield* resolveOperationContext(input, caller);
-  const window = yield* readRecallJudgeWindow({ transcript: input.transcript, cwd: context.cwd, prompt: input.prompt });
+  const { window, context } = yield* readRecallJudgeMoment({
+    transcript: input.transcript,
+    context: yield* resolveOperationContext(input, caller),
+    prompt: input.prompt,
+  });
   const snapshot = yield* store.snapshot;
   const beliefs = recallJudgeBeliefsAt({ snapshot, catalog: store.config.catalog }, context);
   const base = { context, window, beliefs };

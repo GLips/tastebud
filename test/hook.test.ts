@@ -132,3 +132,21 @@ test("hook judge shows the judge the trigger the owner set at accept, not the pr
   expect(seen).toContain(ownerTrigger);
   expect(seen).not.toContain("when opening a PR");
 });
+
+test("hook judge shows the judge beliefs scoped where the agent's tools touched files, not only where the session runs", async () => {
+  const store = await makeTestStore(demoConfigText(`"git"`));
+  const web = makeGitRepo("git@github.com:acme/web.git");
+  const billing = makeGitRepo("https://github.com/acme/billing-api.git");
+  await acceptBelief(store, await callerFor(store, { cwd: web }), "Helpers are named for what they do");
+  const billingOnly = "Invoices are never deleted, only voided";
+  await acceptBelief(store, await callerFor(store, { cwd: billing }), billingOnly);
+  const transcript = writeTranscript(makeTemporaryDirectory("judge-session"), [
+    ownerTurn("fix the invoice cleanup"),
+    ...toolCall("Edit", { file_path: join(billing, "invoices.ts"), old_string: "a", new_string: "b" }, "ok"),
+  ]);
+  const { capture, env } = fakeClaudeEnv();
+
+  const judgeArgs = ["hook", "judge", "--session", "s-4", "--in", web, "--transcript", transcript];
+  expect((await runTastebud(store, web, judgeArgs, env)).exitCode).toBe(0);
+  expect(decodeCapture(readFileSync(capture, "utf8")).prompt).toContain(billingOnly);
+});

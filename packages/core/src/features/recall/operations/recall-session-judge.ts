@@ -29,7 +29,7 @@ import { appendBoundedStoreJsonLine } from "#core/infrastructure/recall-pick-log
 import { stampNewRecord } from "#core/infrastructure/record-ids.ts";
 import { OptionalTrimmedText, OptionalTrimmedTextList } from "#core/shared/input-text.ts";
 
-import { readRecallJudgeWindow, recallJudgeBeliefsAt } from "./recall-judge-input.ts";
+import { readRecallJudgeMoment, recallJudgeBeliefsAt, recallJudgeKindsAt } from "./recall-judge-input.ts";
 
 export const RecallSessionJudgeInput = Schema.Struct({
   session: RecallSessionIdSchema.annotate({ description: "The Claude Code session id" }),
@@ -85,20 +85,22 @@ export const judgeRecallForSession = Effect.fn("recall.judgeRecallForSession")(f
   const store = yield* TasteStore;
   const { id: requestId, at } = yield* stampNewRecord;
   const trigger: RecallJudgeTrigger = input.prompt === undefined ? "tool-calls" : "prompt";
-  const context = yield* resolveOperationContext(input, caller);
+  const sessionContext = yield* resolveOperationContext(input, caller);
+  const nothing: RecallSessionJudgeResult = { requestId, picks: [] };
+  // No transcript is read where no belief could apply: an unknown place, or a store with no inject kind.
+  if (recallJudgeKindsAt(store.config.catalog, sessionContext).length === 0) return nothing;
+  const { window, context } = yield* readRecallJudgeMoment({
+    transcript: Option.getOrUndefined(yield* transcriptOf(input)),
+    context: sessionContext,
+    prompt: input.prompt,
+  });
   const excluded = new Set(input.exclude ?? []);
   const snapshot = yield* store.snapshot;
   const beliefs = recallJudgeBeliefsAt({ snapshot, catalog: store.config.catalog }, context).filter(
     (belief) => !excluded.has(belief.id),
   );
-  const nothing: RecallSessionJudgeResult = { requestId, picks: [] };
   // No model runs and nothing is logged where there is nothing to judge, which is most places.
   if (beliefs.length === 0) return nothing;
-  const window = yield* readRecallJudgeWindow({
-    transcript: Option.getOrUndefined(yield* transcriptOf(input)),
-    cwd: context.cwd,
-    prompt: input.prompt,
-  });
   const logBase = { v: 1, at, requestId, trigger } as const;
   const result = yield* judgeRecallWindow({ window, beliefs }).pipe(
     Effect.tapError((failure) =>
