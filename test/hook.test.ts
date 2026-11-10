@@ -108,3 +108,27 @@ test("hook judge runs no model and logs nothing where no belief applies", async 
   expect(existsSync(capture)).toBe(false);
   expect(existsSync(join(store, ".index/recall/s-2"))).toBe(false);
 });
+
+test("hook judge shows the judge the trigger the owner set at accept, not the proposer's", async () => {
+  const store = await makeTestStore(demoConfigText(`"git"`));
+  const repo = makeGitRepo("git@github.com:acme/web.git");
+  const inRepo = await callerFor(store, { cwd: repo });
+  const source = await captureOwnerWords(store, inRepo, "Keep pull requests small.");
+  const { derivation } = await runOperation(
+    store,
+    "propose",
+    { kind: "belief", statement: "Keep pull requests small", trigger: "when opening a PR", supports: [source] },
+    inRepo,
+  );
+  const ownerTrigger = "before splitting work into commits";
+  await runOperation(store, "decide", { ref: derivation.id, outcome: "accept", trigger: ownerTrigger }, reviewer);
+  // The fake answers about the first two beliefs it is shown.
+  await acceptBelief(store, inRepo, "Helpers live beside their only caller");
+  const { capture, env } = fakeClaudeEnv();
+
+  const judged = await runTastebud(store, repo, ["hook", "judge", "--session", "s-3", "--prompt", "ship it"], env);
+  expect(judged.exitCode).toBe(0);
+  const seen = decodeCapture(readFileSync(capture, "utf8")).prompt;
+  expect(seen).toContain(ownerTrigger);
+  expect(seen).not.toContain("when opening a PR");
+});

@@ -11,9 +11,10 @@ import {
   clipRecallJudgeText,
   RECALL_JUDGE_WINDOW_LIMITS,
   type RecallJudgeBelief,
-  recallJudgeBeliefOfDerivation,
+  recallJudgeBeliefOf,
   type RecallJudgeWindow,
 } from "#core/domains/recall-judge/index.ts";
+import { derivationStateOf } from "#core/domains/record-snapshot/index.ts";
 import type { ViewSource } from "#core/domains/record-views/index.ts";
 import { readClaudeCodeTranscriptTail } from "#core/infrastructure/claude-code-transcripts.ts";
 
@@ -37,7 +38,13 @@ export const recallJudgeBeliefsAt = (view: ViewSource, context: TasteContext): A
       (derivation) =>
         classifyRecallEligibility(view, { kinds, context, history: false }, derivation).section === "accepted",
     )
-    .map(recallJudgeBeliefOfDerivation);
+    .map((derivation) =>
+      recallJudgeBeliefOf({
+        id: derivation.id,
+        statement: derivation.statement,
+        effectiveTrigger: derivationStateOf(view.snapshot, derivation).effectiveTrigger,
+      }),
+    );
 };
 
 /**

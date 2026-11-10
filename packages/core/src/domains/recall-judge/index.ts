@@ -1,4 +1,4 @@
-export { recallJudgeBeliefOfDerivation } from "./recall-judge-belief.ts";
+export { recallJudgeBeliefOf } from "./recall-judge-belief.ts";
 export {
   RECALL_JUDGE_PICK_THRESHOLD,
   RECALL_JUDGE_RUN_LIMITS,

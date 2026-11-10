@@ -1,11 +1,14 @@
-import type { DerivationRecord } from "#core/domains/records/index.ts";
-
 import type { RecallJudgeBelief } from "./recall-judge-contract.ts";
 
-/** Takes a record or any view that carries the same three fields. */
-export const recallJudgeBeliefOfDerivation = (
-  derivation: Pick<DerivationRecord, "id" | "statement" | "trigger">,
-): RecallJudgeBelief =>
-  derivation.trigger === undefined
-    ? { id: derivation.id, statement: derivation.statement }
-    : { id: derivation.id, statement: derivation.statement, trigger: derivation.trigger };
+/**
+ * The judge reads the trigger in effect, which the owner may have set or edited at accept. It is
+ * named `effectiveTrigger` so a raw derivation record, whose `trigger` is only the proposer's, can't be passed.
+ */
+export const recallJudgeBeliefOf = (belief: {
+  readonly id: string;
+  readonly statement: string;
+  readonly effectiveTrigger: string | undefined;
+}): RecallJudgeBelief =>
+  belief.effectiveTrigger === undefined
+    ? { id: belief.id, statement: belief.statement }
+    : { id: belief.id, statement: belief.statement, trigger: belief.effectiveTrigger };
