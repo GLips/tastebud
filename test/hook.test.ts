@@ -10,7 +10,7 @@ import { RecallPickLogResultSchema, RecallSessionJudgeResultSchema } from "@tast
 import type { TasteCaller } from "@tastebud/core/taste-caller";
 import { Schema } from "effect";
 
-import { assistantSays, ownerTurn, toolCall, writeTranscript } from "./claude-code-transcript.ts";
+import { assistantSays, midTurnMessage, ownerTurn, toolCall, writeTranscript } from "./claude-code-transcript.ts";
 import {
   callerFor,
   captureOwnerWords,
@@ -149,4 +149,25 @@ test("hook judge shows the judge beliefs scoped where the agent's tools touched 
   const judgeArgs = ["hook", "judge", "--session", "s-4", "--in", web, "--transcript", transcript];
   expect((await runTastebud(store, web, judgeArgs, env)).exitCode).toBe(0);
   expect(decodeCapture(readFileSync(capture, "utf8")).prompt).toContain(billingOnly);
+});
+
+test("a judge on tool calls reads a message the owner sent mid-turn as their latest", async () => {
+  const store = await makeTestStore(demoConfigText(`"git"`));
+  const repo = makeGitRepo("git@github.com:acme/web.git");
+  const inRepo = await callerFor(store, { cwd: repo });
+  await acceptBelief(store, inRepo, "Helpers are named for what they do");
+  await acceptBelief(store, inRepo, "Helpers live beside their only caller");
+  const transcript = writeTranscript(makeTemporaryDirectory("judge-session"), [
+    ownerTurn("tidy the helpers"),
+    ...toolCall("Bash", { description: "List helpers", command: "ls src/helpers" }, "a.ts"),
+    midTurnMessage("actually, leave the date helpers alone"),
+    midTurnMessage("build finished", "task-notification"),
+  ]);
+  const { capture, env } = fakeClaudeEnv();
+
+  const judgeArgs = ["hook", "judge", "--session", "s-5", "--in", repo, "--transcript", transcript];
+  expect((await runTastebud(store, repo, judgeArgs, env)).exitCode).toBe(0);
+  const seen = decodeCapture(readFileSync(capture, "utf8")).prompt;
+  expect(seen).toContain("leave the date helpers alone");
+  expect(seen).not.toContain("tidy the helpers");
 });

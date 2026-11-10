@@ -13,7 +13,7 @@ import {
   type RecallJudgeWindow,
 } from "#core/domains/recall-judge/index.ts";
 
-import { isRealUserMessage, userTextOf } from "./owner-messages.ts";
+import { ownerMessageTextOf } from "./owner-messages.ts";
 import { textOfBlock, transcriptRecordOf } from "./transcript-records.ts";
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -150,7 +150,7 @@ export const readClaudeCodeRecallJudgeWindow = (
   });
   const current = lines.slice(boundary + 1);
   const records = current.map(transcriptRecordOf).filter((record) => record !== undefined);
-  const user = records.findLast(isRealUserMessage);
+  const user = records.map(ownerMessageTextOf).findLast((text) => text !== undefined);
   const assistantText = records
     .flatMap((record) =>
       record.type === "assistant" && record.isSidechain !== true ? record.message.content.map(textOfBlock) : [],
@@ -172,7 +172,7 @@ export const readClaudeCodeRecallJudgeWindow = (
   }));
   return {
     window: {
-      user: user === undefined ? "" : clipRecallJudgeText(userTextOf(user), RECALL_JUDGE_WINDOW_LIMITS.userChars),
+      user: clipRecallJudgeText(user ?? "", RECALL_JUDGE_WINDOW_LIMITS.userChars),
       assistant: clipRecallJudgeText(assistantText ?? "", RECALL_JUDGE_WINDOW_LIMITS.assistantChars),
       toolCalls,
     },
