@@ -22,6 +22,8 @@ export interface DerivationState {
   readonly acceptingDecision: DecisionRecord | undefined;
   /** The latest accept's scope override when it has one, otherwise the proposed scope. */
   readonly effectiveScope: DerivationScope;
+  /** The latest accept's trigger when it has one, otherwise the proposed trigger, if any. */
+  readonly effectiveTrigger: string | undefined;
   /** Ids of accepted derivations whose `supersedes` names this one. */
   readonly supersededBy: ReadonlyArray<string>;
 }
@@ -133,6 +135,7 @@ export const deriveDerivationStates = (
         decidingDecision: deciding.get(derivation.id),
         acceptingDecision: accepting.get(derivation.id),
         effectiveScope: effectiveScopeOf(derivation, accepting.get(derivation.id)),
+        effectiveTrigger: accepting.get(derivation.id)?.trigger ?? derivation.trigger,
         supersededBy: acceptedSupersedersOf(derivation.id),
       },
     ]),

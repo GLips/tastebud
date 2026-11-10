@@ -49,6 +49,12 @@ export function useDerivationReview(view: DerivationView) {
   const changeDraft = (next: ScopeDraft | undefined) => {
     setDraft(next === undefined || isSameScope(baseScope, next) ? undefined : next);
   };
+  // The trigger the next accept sets; undefined keeps the one in effect. Core has no way to clear one.
+  const [triggerDraft, setTriggerDraft] = useState<string | undefined>(undefined);
+  const changeTriggerDraft = (next: string | undefined) => {
+    const trimmed = next?.replace(/\s+/g, " ").trim();
+    setTriggerDraft(trimmed === undefined || trimmed === "" || trimmed === view.trigger ? undefined : trimmed);
+  };
   /**
    * Sends the accept. The server runs the near-repeat check, so an accept lands in one click when
    * nothing overlaps, whatever the scope edit, and opens the preview when something does.
@@ -59,10 +65,12 @@ export function useDerivationReview(view: DerivationView) {
       outcome: "accept",
       ...scopeOverrideOf(view.proposedScope, shownScope),
       acknowledges,
+      ...(triggerDraft !== undefined && { trigger: triggerDraft }),
     });
     if (outcome.ok) {
       setMode("idle");
       changeDraft(undefined);
+      setTriggerDraft(undefined);
     } else if (outcome.failure.tag === "WideningNeedsAcknowledgement") setMode("previewing");
   };
   const startAccept = () => {
@@ -88,6 +96,7 @@ export function useDerivationReview(view: DerivationView) {
   };
   const reopen = () => {
     changeDraft(undefined);
+    setTriggerDraft(undefined);
     void decision.decide({ outcome: "reopen" });
   };
   return {
@@ -99,6 +108,10 @@ export function useDerivationReview(view: DerivationView) {
     changeDraft,
     baseScope,
     shownScope,
+    triggerDraft,
+    changeTriggerDraft,
+    /** An unsaved scope or trigger: on an accepted one, the accept verb becomes Save. */
+    edited: draft !== undefined || triggerDraft !== undefined,
     accept,
     startAccept: steady(startAccept),
     undoable,

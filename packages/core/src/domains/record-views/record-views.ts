@@ -46,6 +46,7 @@ export const summarizeDerivation = (view: ViewSource, derivation: DerivationReco
     proposedScope: proposedScopeOf(derivation),
     effectiveScope: state.effectiveScope,
     scopeSource: derivation.scope_source,
+    ...(state.effectiveTrigger !== undefined && { trigger: state.effectiveTrigger }),
     ...(derivation.subject !== undefined && { subject: derivation.subject }),
     ...(subjectLabel !== undefined && { subjectLabel }),
     proposedAt: derivation.proposed_at,

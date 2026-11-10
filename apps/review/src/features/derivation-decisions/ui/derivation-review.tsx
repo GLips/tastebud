@@ -77,7 +77,7 @@ export function PendingDecisionButtons({
 
 /**
  * The accept verb on a decided one: quiet (default variant), because believing again is a change of
- * mind, not the page's main act. Filled only for an accepted one whose scope the owner just edited.
+ * mind, not the page's main act. Filled only for an accepted one whose scope or trigger the owner just edited.
  */
 function DecidedAcceptButton({
   review,
@@ -134,8 +134,14 @@ function DecidedMoreMenu({ review }: { review: DerivationReview }) {
  * is open, or on one that can't be decided. Their clicks also ignore a double click's second: the
  * buttons swap when the refreshed view arrives, which can land after the hook's settle window.
  */
+/** What Save writes on an accepted one. */
+const saveLabelOf = (review: DerivationReview) => {
+  if (review.draft === undefined) return "Save trigger";
+  return review.triggerDraft === undefined ? "Save scope" : "Save changes";
+};
+
 export function DerivationActions({ review, acceptLabel }: { review: DerivationReview; acceptLabel: string }) {
-  const { view, mode, draft } = review;
+  const { view, mode, edited } = review;
   if (mode !== "idle" || !canDecideDerivation(view)) return null;
   if (view.status === "pending")
     return (
@@ -149,21 +155,21 @@ export function DerivationActions({ review, acceptLabel }: { review: DerivationR
     );
   return (
     <Group gap="xs" wrap="nowrap">
-      {view.status === "accepted" && draft === undefined && (
+      {view.status === "accepted" && !edited && (
         <Tooltip label={`Stop applying it; you can ${acceptItPhrase(acceptLabel)} again later`} withArrow>
           <Button
             flex={1}
             variant="default"
             leftSection={<Undo2 size={14} />}
-            loading={review.decision.pending && draft === undefined}
+            loading={review.decision.pending && !edited}
             onClick={ignoringRepeatClicks(review.retract)}
           >
             Retract
           </Button>
         </Tooltip>
       )}
-      {view.status === "accepted" && draft !== undefined && (
-        <DecidedAcceptButton review={review} acceptLabel={acceptLabel} label="Save scope" />
+      {view.status === "accepted" && edited && (
+        <DecidedAcceptButton review={review} acceptLabel={acceptLabel} label={saveLabelOf(review)} />
       )}
       {(view.status === "rejected" || view.status === "retracted") && (
         <DecidedAcceptButton review={review} acceptLabel={acceptLabel} label={acceptLabel} />
@@ -201,8 +207,8 @@ export function DerivationScopeProperty({ review, known }: { review: DerivationR
 
 /**
  * The page's keys, matching the inbox card's: A accepts, R rejects, S opens the scope picker (U is the
- * rail's Undo, bound while it shows), Esc drops a changed scope and otherwise goes back. No key fires from
- * a text field, though a clicked checkbox or tab doesn't hold them, and none fire while a panel or list is open.
+ * rail's Undo, bound while it shows), Esc drops an unsaved edit, else goes back. No key fires from a
+ * text field, though a clicked checkbox or tab doesn't hold them, nor while a panel or list is open.
  */
 export function useDerivationPageHotkeys(review: DerivationReview, goBack: () => void) {
   const { view, mode, pickerOpen } = review;
@@ -219,7 +225,11 @@ export function useDerivationPageHotkeys(review: DerivationReview, goBack: () =>
     // Skipped in text fields: here it would go back the moment Esc closes the reject box.
     {
       hotkey: "Escape",
-      callback: () => (review.draft === undefined ? goBack() : review.changeDraft(undefined)),
+      callback: () => {
+        if (!review.edited) return goBack();
+        review.changeDraft(undefined);
+        review.changeTriggerDraft(undefined);
+      },
       options: { enabled: idle },
     },
   ]);

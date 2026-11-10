@@ -81,5 +81,6 @@ export const derivationStateOf = (snapshot: StoreSnapshot, derivation: Derivatio
     decidingDecision: undefined,
     acceptingDecision: undefined,
     effectiveScope: proposedScopeOf(derivation),
+    effectiveTrigger: derivation.trigger,
     supersededBy: [],
   };

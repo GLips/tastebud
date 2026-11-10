@@ -14,6 +14,7 @@ export const decideReviewDerivation = createServerFn({ method: "POST" })
         outcome: Schema.Literals(DECISION_OUTCOMES),
         reason: Schema.optionalKey(Schema.String),
         acknowledges: Schema.optionalKey(Schema.Array(Schema.String)),
+        trigger: Schema.optionalKey(Schema.String),
         ...ScopeOverrideRequestFields,
       }),
     ),

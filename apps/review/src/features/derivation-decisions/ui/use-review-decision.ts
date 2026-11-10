@@ -18,6 +18,8 @@ export interface ReviewDecisionInput {
   readonly scope?: "global" | "places";
   readonly places?: ReadonlyArray<string>;
   readonly acknowledges?: ReadonlyArray<string>;
+  /** Accept only: the trigger from now on. */
+  readonly trigger?: string;
 }
 
 /** Where a derivation stood before a decision: enough to write the decision that puts it back. */
@@ -28,6 +30,8 @@ export interface DecisionStanding {
   readonly reason?: string | undefined;
   /** The near repeats its latest accept acknowledged, which putting it back to accepted acknowledges again. */
   readonly acknowledges?: ReadonlyArray<string> | undefined;
+  /** Its effective trigger, which putting it back to accepted restores. */
+  readonly trigger?: string | undefined;
 }
 
 /** One decision, or two sent in order: an undo back to retracted re-accepts, then retracts. */
@@ -38,6 +42,7 @@ const reacceptOf = (before: DecisionStanding): ReviewDecisionInput => ({
   outcome: "accept",
   ...scopeOverrideOf(before.proposedScope, before.effectiveScope),
   ...(before.acknowledges !== undefined && { acknowledges: before.acknowledges }),
+  ...(before.trigger !== undefined && { trigger: before.trigger }),
 });
 
 /**
@@ -77,6 +82,7 @@ const sendReviewDecision = async (target: string, input: ReviewDecisionInput, fr
       ...(input.places !== undefined && { places: [...input.places] }),
       ...(input.acknowledges !== undefined &&
         input.acknowledges.length > 0 && { acknowledges: [...input.acknowledges] }),
+      ...(input.trigger !== undefined && { trigger: input.trigger }),
     },
   });
   if (outcome.ok) {
@@ -153,7 +159,11 @@ export function useReviewDecision(target: string, standing?: DecisionStanding) {
     onSuccess: (outcome, { target: ref, before }) => {
       if (!outcome.ok) return setFailure(outcome.failure);
       const { decision, derivation } = outcome.value;
-      const reverse = before === undefined ? undefined : reversingDecisionsOf(before, derivation.status);
+      // Core keeps the last trigger when an accept names none, so a first trigger can't be taken back.
+      const addedFirstTrigger =
+        before?.status === "accepted" && before.trigger === undefined && decision.trigger !== undefined;
+      const reverse =
+        before === undefined || addedFirstTrigger ? undefined : reversingDecisionsOf(before, derivation.status);
       if (reverse !== undefined)
         setUndoable({
           target: ref,

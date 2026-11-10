@@ -42,6 +42,8 @@ const CanonicalPlaceKey = Schema.String.check(
   }),
 );
 const Places = Schema.Array(CanonicalPlaceKey);
+/** The moment an inject-kind derivation applies ("when/before/after …"), read by the recall judge. */
+const TriggerText = NonEmpty.check(Schema.isPattern(/^[^\n]+$/, { message: "trigger must be one line" }));
 
 const recordBase = {
   id: NonEmpty,
@@ -86,8 +88,8 @@ export const DerivationRecordSchema = Schema.Struct({
   type: Schema.Literal("Derivation"),
   kind: KindKey,
   statement: NonEmpty.check(Schema.isPattern(/^[^\n]+$/, { message: "statement must be one line" })),
-  /** Inject kinds only: the moment the belief applies ("when/before/after …"), read by the recall judge. */
-  trigger: Schema.optionalKey(NonEmpty.check(Schema.isPattern(/^[^\n]+$/, { message: "trigger must be one line" }))),
+  /** Inject kinds only: the proposer's trigger. An accept's own `trigger` governs over it. */
+  trigger: Schema.optionalKey(TriggerText),
   scope: Schema.Literals(["global", "places"]),
   places: Schema.optionalKey(Places),
   scope_source: Schema.Literals(SCOPE_SOURCES),
@@ -121,13 +123,16 @@ export const DecisionRecordSchema = Schema.Struct({
   places: Schema.optionalKey(Places),
   /** Accept only: blocking matches the human saw and accepted anyway. */
   acknowledges: Schema.optionalKey(Ids),
+  /** Accept only: the owner's trigger, governing over the proposed one from then on. */
+  trigger: Schema.optionalKey(TriggerText),
   /** The process that wrote on the human's behalf, e.g. the seed. */
   via: Schema.optionalKey(ActorSchema),
 }).check(
   Schema.makeFilter(scopeFieldsAgree),
   Schema.makeFilter((record) =>
-    record.outcome !== "accept" && (record.scope !== undefined || record.acknowledges !== undefined)
-      ? { path: ["outcome"], issue: "only an accept may carry scope or acknowledges" }
+    record.outcome !== "accept" &&
+    (record.scope !== undefined || record.acknowledges !== undefined || record.trigger !== undefined)
+      ? { path: ["outcome"], issue: "only an accept may carry scope, acknowledges or trigger" }
       : undefined,
   ),
   Schema.makeFilter((record) =>

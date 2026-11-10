@@ -17,6 +17,7 @@ import { DerivationProperties } from "./derivation-properties.tsx";
 import { DerivationRelated, versionsOf } from "./derivation-related.tsx";
 import { DerivationReviewPanels, DerivationScopeProperty, useDerivationPageHotkeys } from "./derivation-review.tsx";
 import { DerivationRail } from "./derivation-status.tsx";
+import { DerivationTriggerProperty } from "./trigger-property.tsx";
 import { useDerivationReview } from "./use-derivation-review.ts";
 
 const Route = getRouteApi("/derivations/$id");
@@ -122,6 +123,11 @@ function DerivationDetail({
                 kind={kind}
                 owner={owner}
                 scope={<DerivationScopeProperty review={review} known={known} />}
+                trigger={
+                  kind?.recall === "inject" || view.trigger !== undefined ? (
+                    <DerivationTriggerProperty review={review} />
+                  ) : undefined
+                }
               />
             }
           />

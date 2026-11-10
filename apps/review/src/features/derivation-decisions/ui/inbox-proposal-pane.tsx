@@ -31,6 +31,7 @@ import { DerivationRelated, versionsOf } from "./derivation-related.tsx";
 import { PendingDecisionButtons } from "./derivation-review.tsx";
 import { RejectReasonForm } from "./reject-reason-form.tsx";
 import { ScopePropertyField } from "./scope-picker.tsx";
+import { DerivationTriggerLine } from "./trigger-line.tsx";
 import type { InboxCardTriage } from "./use-inbox-card-triage.ts";
 
 const styles = stylex.create({
@@ -211,6 +212,7 @@ export function InboxProposalPane({
             statement={view.statement}
             meta={<PaneMetaLine view={view} owner={owner} />}
           />
+          <DerivationTriggerLine view={view} />
           <Group justify="space-between" align="flex-start" gap="md">
             {/* No ⌘↵ here: while the picker is open it owns the keys, and believing waits until it is closed. */}
             <ScopePropertyField

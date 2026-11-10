@@ -25,18 +25,24 @@ An accepted one that already covers it means don't propose. A matching rejection
 
 \`\`\`bash
 tastebud propose --kind belief --statement "Use named exports, never default exports" \\
+  --trigger "when adding or changing an export" \\
   --supports <source-id> --supports <source-id> \\
   --reasoning "Dana corrected a default export in two repos and gave a reason (grep) that holds anywhere." \\
   --by claude-code/2.x
 \`\`\`
 
 - One line per statement, one idea each, in the owner's terms.
+- \`--trigger\` for every kind the hook injects (the catalog's \`recall: inject\`, beliefs included): one line naming the moment an agent needs it, starting "when", "before" or "after" ("before writing a database migration"). A judge reads it to decide when to hand the belief to an agent, so name the situation, not the topic, and leave out the advice itself. Other kinds take none.
 - \`--supports\` every source it rests on; \`--contradicts\` the ones that cut the other way.
 - To revise an accepted derivation, \`--supersedes <id>\` and cite the new words.
 
 Scope from where the words were said, not from where you are. A store-wide review reads words captured all over, so check each cited source's \`captured in\` line (\`tastebud show <id>\`, its \`captured_in\`) and pass \`--place <key>\` for those places (\`tastebud places\` lists the ones in use). With no scope a proposal defaults to your current checkout, which is right only when every cited source was captured there. \`--global\` only when the owner's words say it holds for all their work. Never widen a scope beyond what the words say; the owner can widen it when they accept, or move an accepted one in the review UI. Don't propose a revision just to change where something applies: hand the owner its review page.
 
 Refused as a near repeat (exit 3): something close exists in an overlapping scope. Usually stop. Re-propose only when something genuinely changed: \`--despite <id>\` for every match and \`--despite-case\` saying what changed. Never reword a statement to slip past the check.
+
+### Beliefs without a trigger
+
+Beliefs accepted before triggers existed have none, and the judge reads their statement alone. To backfill, when the owner asks: \`tastebud list --kind belief --status accepted --json\` (rows without \`trigger\`), then for each \`tastebud propose-trigger <id> --trigger "<when …>" --by <you>\`. That proposes a revision changing only the trigger; the owner ratifies each in the inbox, where they can also edit it. Do this once, not every review.
 
 ## 4. Hand it to the owner
 

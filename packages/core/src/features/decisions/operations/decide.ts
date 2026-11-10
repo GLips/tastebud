@@ -1,14 +1,14 @@
 /**
  * `decide`: a human's accept, reject or retract. Reached only through the review server and the
- * seed, from any status `decisionInvalidReason` allows. An accept may amend the scope, and re-runs the
- * repeat check against the scope it settles on. Accepting an accepted derivation again moves it in place.
+ * seed, from any status `decisionInvalidReason` allows. An accept may amend the scope and the
+ * trigger, and re-runs the repeat check against a changed scope. Accepting an accepted one again edits it in place.
  */
 import { Effect, Schema } from "effect";
 
 import { decisionInvalidReason, type DerivationLookup } from "#core/domains/derivation-lifecycle/index.ts";
 import { readScopeOverride } from "#core/domains/derivation-scope/index.ts";
-import { requireLiveDerivedKind } from "#core/domains/kind-catalog/index.ts";
-import { scopeGroupKey, scopePlacesOf } from "#core/domains/places/index.ts";
+import { requireLiveDerivedKind, triggerKindProblem } from "#core/domains/kind-catalog/index.ts";
+import { type DerivationScope, scopeGroupKey, scopePlacesOf } from "#core/domains/places/index.ts";
 import {
   derivationById,
   derivationStateOf,
@@ -16,7 +16,12 @@ import {
   type StoreSnapshot,
 } from "#core/domains/record-snapshot/index.ts";
 import { buildDerivationView, type ViewSource } from "#core/domains/record-views/index.ts";
-import { type DecisionRecord, proposedScopeOf, SCHEMA_VERSION } from "#core/domains/records/index.ts";
+import {
+  type DecisionRecord,
+  type DerivationRecord,
+  proposedScopeOf,
+  SCHEMA_VERSION,
+} from "#core/domains/records/index.ts";
 import { DecisionOutcomeSchema } from "#core/domains/taste-vocabulary/index.ts";
 import { TasteStore } from "#core/features/record-store/index.server.ts";
 import { homeDirectory } from "#core/infrastructure/home-directory.ts";
@@ -36,6 +41,9 @@ export const DecideDerivationInput = Schema.Struct({
   acknowledges: OptionalTrimmedTextList.annotate({
     description: "Accept only: blocking near repeats the human accepts anyway",
   }),
+  trigger: OptionalTrimmedText.annotate({
+    description: "Accept only: the trigger from now on, in place of the proposed one; one line",
+  }),
 });
 export type DecideDerivationInput = typeof DecideDerivationInput.Type;
 
@@ -54,8 +62,54 @@ const checkDecisionFields = (input: DecideDerivationInput) => {
     problems.push("scope: only an accept may amend the scope");
   if (input.outcome !== "accept" && input.acknowledges !== undefined)
     problems.push("acknowledges: only an accept acknowledges near repeats");
+  if (input.outcome !== "accept" && input.trigger !== undefined)
+    problems.push("trigger: only an accept may set the trigger");
   return problems.length > 0 ? Effect.fail(new InvalidTasteInput({ problems })) : Effect.void;
 };
+
+/**
+ * An accept's checks: it must change something on an accepted one, and every near repeat its scope
+ * newly overlaps is acknowledged, no more.
+ */
+const checkAcceptance = Effect.fn("decisions.checkAcceptance")(function* (
+  view: ViewSource,
+  derivation: DerivationRecord,
+  accept: {
+    readonly settled: DerivationScope;
+    readonly trigger: string | undefined;
+    readonly acknowledges: ReadonlyArray<DerivationRecord>;
+  },
+) {
+  const state = derivationStateOf(view.snapshot, derivation);
+  const scopeKept =
+    state.status === "accepted" && scopeGroupKey(accept.settled) === scopeGroupKey(state.effectiveScope);
+  if (scopeKept && (accept.trigger ?? derivation.trigger) === state.effectiveTrigger)
+    return yield* new DecisionNotAllowed({
+      target: derivation.id,
+      statement: derivation.statement,
+      outcome: "accept",
+      status: state.status,
+      problem: "it is already accepted with this scope and trigger",
+    });
+  // A trigger edit in place widens nothing, so the near repeats the last accept settled stay settled.
+  const pending = scopeKept ? [] : unacknowledgedMatches(view, derivation, accept.settled);
+  const acknowledged = new Set(accept.acknowledges.map((record) => record.id));
+  const missing = pending.filter((match) => !acknowledged.has(match.id));
+  if (missing.length > 0)
+    return yield* new WideningNeedsAcknowledgement({
+      target: derivation.id,
+      statement: derivation.statement,
+      matches: missing,
+    });
+  const pendingIds = new Set(pending.map((match) => match.id));
+  const stray = accept.acknowledges.filter((record) => !pendingIds.has(record.id));
+  if (stray.length > 0)
+    return yield* new InvalidTasteInput({
+      problems: stray.map(
+        (record) => `acknowledges: ${record.id} is not a near repeat this accept must acknowledge; leave it out`,
+      ),
+    });
+});
 
 /** Set by the operation from its caller: the process writing on the human's behalf, e.g. the seed. */
 export interface DecideDerivationOptions {
@@ -78,21 +132,25 @@ export const decideDerivation = Effect.fn("decisions.decideDerivation")(function
       const snapshot = yield* store.snapshot;
       const view: ViewSource = { snapshot, catalog: config.catalog };
       const derivation = yield* resolveDerivationRef(snapshot, input.ref);
-      yield* requireLiveDerivedKind(config.catalog, derivation);
+      const kind = yield* requireLiveDerivedKind(config.catalog, derivation);
+      const triggerProblem = triggerKindProblem(kind, input.trigger);
+      if (triggerProblem !== undefined) return yield* new InvalidTasteInput({ problems: [triggerProblem] });
+      const state = derivationStateOf(snapshot, derivation);
+      // An accept that names no trigger keeps the owner's last one, so moving the scope never drops it.
+      const trigger = input.outcome === "accept" ? (input.trigger ?? state.acceptingDecision?.trigger) : undefined;
       const invalid = decisionInvalidReason(input.outcome, derivation, lookupIn(snapshot));
       if (invalid !== undefined)
         return yield* new DecisionNotAllowed({
           target: derivation.id,
           statement: derivation.statement,
           outcome: input.outcome,
-          status: derivationStateOf(snapshot, derivation).status,
+          status: state.status,
           problem: invalid,
         });
       const acknowledges = yield* Effect.forEach(input.acknowledges ?? [], (ref) =>
         resolveDerivationRef(snapshot, ref),
       );
       if (input.outcome === "reject") {
-        const state = derivationStateOf(snapshot, derivation);
         if (state.status === "rejected" && state.decidingDecision?.reason === input.reason)
           return yield* new DecisionNotAllowed({
             target: derivation.id,
@@ -102,35 +160,12 @@ export const decideDerivation = Effect.fn("decisions.decideDerivation")(function
             problem: "it is already rejected for that reason",
           });
       }
-      if (input.outcome === "accept") {
-        const settled = override ?? proposedScopeOf(derivation);
-        const state = derivationStateOf(snapshot, derivation);
-        if (state.status === "accepted" && scopeGroupKey(settled) === scopeGroupKey(state.effectiveScope))
-          return yield* new DecisionNotAllowed({
-            target: derivation.id,
-            statement: derivation.statement,
-            outcome: input.outcome,
-            status: state.status,
-            problem: "it is already accepted with this scope",
-          });
-        const pending = unacknowledgedMatches(view, derivation, settled);
-        const acknowledged = new Set(acknowledges.map((record) => record.id));
-        const missing = pending.filter((match) => !acknowledged.has(match.id));
-        if (missing.length > 0)
-          return yield* new WideningNeedsAcknowledgement({
-            target: derivation.id,
-            statement: derivation.statement,
-            matches: missing,
-          });
-        const pendingIds = new Set(pending.map((match) => match.id));
-        const stray = acknowledges.filter((record) => !pendingIds.has(record.id));
-        if (stray.length > 0)
-          return yield* new InvalidTasteInput({
-            problems: stray.map(
-              (record) => `acknowledges: ${record.id} is not a near repeat this accept must acknowledge; leave it out`,
-            ),
-          });
-      }
+      if (input.outcome === "accept")
+        yield* checkAcceptance(view, derivation, {
+          settled: override ?? proposedScopeOf(derivation),
+          trigger,
+          acknowledges,
+        });
       const stamp = yield* stampNewRecord;
       const decision: DecisionRecord = {
         id: stamp.id,
@@ -144,6 +179,7 @@ export const decideDerivation = Effect.fn("decisions.decideDerivation")(function
         ...(override !== undefined && { scope: override.scope }),
         ...(override?.scope === "places" && { places: scopePlacesOf(override) }),
         ...(acknowledges.length > 0 && { acknowledges: acknowledges.map((record) => record.id) }),
+        ...(trigger !== undefined && { trigger }),
         ...(options.writtenBy !== undefined && { via: options.writtenBy }),
       };
       yield* store.write(decision);

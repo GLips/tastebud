@@ -70,6 +70,15 @@ export const findSourceKind = (catalog: TasteCatalog, key: string): SourceKindDe
 export const findDerivedKind = (catalog: TasteCatalog, key: string): DerivedKindDefinition | undefined =>
   catalog.derivedKinds.find((kind) => kind.key === key);
 
+/** Only the hook's kinds take a trigger: the recall judge, its one reader, sees nothing else. */
+export const triggerKindProblem = (
+  kind: Pick<DerivedKindDefinition, "plural" | "recall">,
+  trigger: string | undefined,
+): string | undefined =>
+  trigger === undefined || kind.recall === "inject"
+    ? undefined
+    : `trigger: only kinds the hook injects take a trigger; ${kind.plural} are recalled ${kind.recall}`;
+
 /** A source kind named by a caller, for capture. */
 export const requireSourceKind = (
   catalog: TasteCatalog,

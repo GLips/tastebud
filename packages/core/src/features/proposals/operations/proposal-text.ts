@@ -1,4 +1,4 @@
-/** The text `propose`, `repoint` and `repoint-preview` print. */
+/** The text `propose`, `propose-trigger`, `repoint` and `repoint-preview` print. */
 import {
   formatDerivationSummary,
   formatRepeatMatches,
@@ -18,6 +18,7 @@ export const renderProposeText = (result: {
   [
     `Proposed ${result.derivation.kindLabel} ${result.derivation.id}`,
     `  ${result.derivation.statement}  ${formatScopeBraces(result.derivation)}${result.derivation.scopeSource === "defaulted" ? " (scope defaulted from your context)" : ""}`,
+    ...(result.derivation.trigger === undefined ? [] : [`  trigger: ${result.derivation.trigger}`]),
     "  Pending until the owner decides in the review UI (review-url gives the link).",
     ...result.warnings.map((warning) => `  Warning: ${warning}`),
     ...formatRepeatMatches("Related:", result.related),
