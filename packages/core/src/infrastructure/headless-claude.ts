@@ -96,15 +96,38 @@ const takeSlot = (slots: HeadlessClaudeRequest["slots"], deadlineMs: number) => 
     },
     catch: (error) => new HeadlessClaudeRunFailed({ problem: `couldn't take a slot: ${String(error)}` }),
   });
-  const waitForSlot = Effect.gen(function* () {
-    let path = yield* attempt;
+  // Each attempt is its own acquisition: acquiring is uninterruptible, so a wait inside one would
+  // hold the run past its deadline. An attempt that found no slot holds nothing to release.
+  const tryOnce = Effect.acquireRelease(attempt, (path) =>
+    path === undefined ? Effect.void : Effect.sync(() => releaseClaimFile(path, token)),
+  );
+  return Effect.gen(function* () {
+    let path = yield* tryOnce;
     while (path === undefined) {
       yield* Effect.sleep(SLOT_POLL);
-      path = yield* attempt;
+      path = yield* tryOnce;
     }
     return path;
   });
-  return Effect.acquireRelease(waitForSlot, (path) => Effect.sync(() => releaseClaimFile(path, token)));
+};
+
+/** Signals that end this process without running its finalizers. */
+const PROCESS_ENDING_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
+
+/**
+ * Kills `child` if this process is signalled to end, then lets the signal end it as it would have.
+ * Scope finalizers don't run then, and `claude` would outlive the `tastebud` that started it.
+ */
+const killChildWithThisProcess = (child: { kill: (signal: "SIGKILL") => void }) => {
+  const onSignal = (signal: NodeJS.Signals) => {
+    child.kill("SIGKILL");
+    for (const ending of PROCESS_ENDING_SIGNALS) process.off(ending, onSignal);
+    process.kill(process.pid, signal);
+  };
+  for (const ending of PROCESS_ENDING_SIGNALS) process.on(ending, onSignal);
+  return () => {
+    for (const ending of PROCESS_ENDING_SIGNALS) process.off(ending, onSignal);
+  };
 };
 
 const claudeArguments = (request: HeadlessClaudeRequest) => [
@@ -123,25 +146,28 @@ const claudeArguments = (request: HeadlessClaudeRequest) => [
   JSON.stringify(request.jsonSchema),
 ];
 
-/** The child dies with the scope, so an interrupted or timed-out run leaves no `claude` behind. */
+/** The child dies with the scope or with this process, so a stopped run leaves no `claude` behind. */
 const spawnClaude = (request: HeadlessClaudeRequest) =>
   Effect.acquireRelease(
     Effect.try({
-      try: () =>
-        Bun.spawn(claudeArguments(request), {
+      try: () => {
+        const child = Bun.spawn(claudeArguments(request), {
           cwd: tmpdir(),
           env: processEnvironment(),
           stdin: new Blob([request.prompt]),
           stdout: "pipe",
           stderr: "pipe",
-        }),
+        });
+        return { child, detach: killChildWithThisProcess(child) };
+      },
       catch: (error) => new HeadlessClaudeRunFailed({ problem: `couldn't start claude: ${String(error)}` }),
     }),
-    (child) =>
+    ({ child, detach }) =>
       Effect.sync(() => {
+        detach();
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
       }),
-  );
+  ).pipe(Effect.map(({ child }) => child));
 
 const runOnce = <A>(request: HeadlessClaudeRequest, answerSchema: Schema.Decoder<A>) =>
   Effect.gen(function* () {

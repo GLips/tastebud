@@ -96,12 +96,46 @@ test("judges wait for one of three machine-wide slots, and a dead holder's slot 
   for (const slot of [0, 1, 2]) writeFileSync(join(slots, `slot-${slot}`), `${process.pid} held\n`);
   const capture = join(root, "capture.json");
 
+  const waitStarted = performance.now();
   const blocked = await Effect.runPromise(Effect.flip(judge(root, "answer", capture, 800)));
   expect(blocked._tag).toBe("HeadlessClaudeTimedOut");
+  // The wait ends at the deadline, not when the held slots go stale at twice it.
+  expect(performance.now() - waitStarted).toBeLessThan(1_400);
   expect(existsSync(capture)).toBe(false);
 
   const exited = Bun.spawnSync([process.execPath, "-e", "0"]);
   writeFileSync(join(slots, "slot-1"), `${exited.pid} held\n`);
   const result = await Effect.runPromise(judge(root, "answer", capture));
   expect(result.picks.map((pick) => pick.id)).toContain("no-nested-boxes");
+});
+
+test("a judging process ended by a signal takes its claude process with it", async () => {
+  const root = makeTemporaryDirectory("judge");
+  const capture = join(root, "pid");
+  const script = `
+    import { judgeRecallWindow, RecallJudgeRunSettings } from "@tastebud/core/recall-judging";
+    import { TasteStoreRoot } from "@tastebud/core/record-store";
+    import { Effect } from "effect";
+    await Effect.runPromise(judgeRecallWindow(${JSON.stringify(INPUT)}).pipe(
+      Effect.provideService(TasteStoreRoot, TasteStoreRoot.of({ root: ${JSON.stringify(root)} })),
+      Effect.provideService(RecallJudgeRunSettings, {
+        commandLine: ${JSON.stringify([process.execPath, FAKE_CLAUDE, "hang", capture])},
+        deadlineMs: 60_000,
+      }),
+    ));`;
+  const judging = Bun.spawn([process.execPath, "-e", script], {
+    cwd: import.meta.dir,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  const pidOf = async (): Promise<number> =>
+    existsSync(capture) && readFileSync(capture, "utf8") !== ""
+      ? Number(readFileSync(capture, "utf8"))
+      : Bun.sleep(50).then(pidOf);
+  const pid = await pidOf();
+
+  judging.kill("SIGTERM");
+  await judging.exited;
+  await Bun.sleep(100);
+  expect(isAlive(pid)).toBe(false);
 });
