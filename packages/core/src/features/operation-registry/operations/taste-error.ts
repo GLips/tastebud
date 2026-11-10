@@ -23,6 +23,11 @@ import type {
 } from "#core/infrastructure/store-errors.ts";
 import type { CorruptRecordFile } from "#core/shared/corrupt-record-file.ts";
 import type { InvalidTasteInput } from "#core/shared/invalid-taste-input.ts";
+import type {
+  RecallJudgeOutputInvalid,
+  RecallJudgeRunFailed,
+  RecallJudgeTimedOut,
+} from "#core/shared/recall-judge-failures.ts";
 
 import type { OperationNotAllowed } from "../errors.ts";
 
@@ -54,4 +59,7 @@ export type TasteError =
   | TranscriptMessageNotFound
   | TranscriptMessageIneligible
   | TranscriptQuoteNotFound
-  | TranscriptFieldConflict;
+  | TranscriptFieldConflict
+  | RecallJudgeRunFailed
+  | RecallJudgeTimedOut
+  | RecallJudgeOutputInvalid;

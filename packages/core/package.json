@@ -22,6 +22,8 @@
     "./places-audit": "./src/features/places-audit/index.server.ts",
     "./proposals": "./src/features/proposals/index.server.ts",
     "./recall": "./src/features/recall/index.server.ts",
+    "./recall-judge": "./src/domains/recall-judge/index.ts",
+    "./recall-session": "./src/domains/recall-session/index.ts",
     "./record-browsing": "./src/features/record-browsing/index.server.ts",
     "./record-snapshot": "./src/domains/record-snapshot/index.ts",
     "./record-store": "./src/features/record-store/index.server.ts",

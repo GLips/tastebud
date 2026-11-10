@@ -46,6 +46,9 @@ const categoryOf = (error: TasteError): TasteFailureCategory =>
     TranscriptMessageIneligible: () => "refused",
     TranscriptQuoteNotFound: () => "input",
     TranscriptFieldConflict: () => "input",
+    RecallJudgeRunFailed: () => "broken",
+    RecallJudgeTimedOut: () => "conflict",
+    RecallJudgeOutputInvalid: () => "broken",
   });
 
 /**

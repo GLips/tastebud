@@ -86,6 +86,8 @@ export const DerivationRecordSchema = Schema.Struct({
   type: Schema.Literal("Derivation"),
   kind: KindKey,
   statement: NonEmpty.check(Schema.isPattern(/^[^\n]+$/, { message: "statement must be one line" })),
+  /** Inject kinds only: the moment the belief applies ("when/before/after …"), read by the recall judge. */
+  trigger: Schema.optionalKey(NonEmpty.check(Schema.isPattern(/^[^\n]+$/, { message: "trigger must be one line" }))),
   scope: Schema.Literals(["global", "places"]),
   places: Schema.optionalKey(Places),
   scope_source: Schema.Literals(SCOPE_SOURCES),
