@@ -7,7 +7,6 @@
  */
 import { Effect, Option, Schema } from "effect";
 
-import { recallJudgePicksToDeliver } from "#core/domains/recall-judge/index.ts";
 import {
   RECALL_PICK_LOG_LIMIT,
   RecallDeliveryOutcomeSchema,
@@ -19,7 +18,7 @@ import {
   RecallSessionIdSchema,
   recallSessionPaths,
   renderRecallInjection,
-  selectRecallInjection,
+  selectRecallJudgePicks,
 } from "#core/domains/recall-session/index.ts";
 import type { TasteCaller } from "#core/domains/taste-caller/index.ts";
 import { resolveOperationContext } from "#core/features/place-context/index.server.ts";
@@ -111,21 +110,13 @@ export const judgeRecallForSession = Effect.fn("recall.judgeRecallForSession")(f
       }),
     ),
   );
-  const statements = new Map(beliefs.map((belief) => [belief.id, belief.statement]));
-  const deliverable = recallJudgePicksToDeliver(result.picks).map(({ id, confidence, reason }) => ({
-    id,
-    statement: statements.get(id) ?? "",
-    confidence,
-    reason,
-  }));
-  const { sent, overBudget } = selectRecallInjection(deliverable);
-  const sentIds = new Set(sent.map((pick) => pick.id));
-  const overBudgetIds = new Set(overBudget.map((pick) => pick.id));
-  const loggedPicks = result.picks.map(({ id, confidence, reason }): RecallLoggedPick => {
-    if (sentIds.has(id)) return { id, confidence, reason, outcome: "waiting" };
-    const discardedBecause = overBudgetIds.has(id) ? "output-budget" : "below-threshold";
-    return { id, confidence, reason, outcome: "discarded", discardedBecause };
-  });
+  const selection = selectRecallJudgePicks(result.picks, beliefs);
+  const loggedPicks = selection.picks.map(({ id, confidence, reason, fate }): RecallLoggedPick =>
+    fate === "sent"
+      ? { id, confidence, reason, outcome: "waiting" }
+      : { id, confidence, reason, outcome: "discarded", discardedBecause: fate },
+  );
+  const sent = selection.sent.map(({ id, statement, confidence, reason }) => ({ id, statement, confidence, reason }));
   yield* appendPickLogLine(store.root, input.session, {
     ...logBase,
     type: "judged",

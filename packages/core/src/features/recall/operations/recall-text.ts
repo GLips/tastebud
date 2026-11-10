@@ -94,9 +94,15 @@ const confidence = (value: number) => value.toFixed(2);
 const formatUsage = (usage: RecallJudgeUsage) =>
   `${(usage.durationMs / 1000).toFixed(1)} s, ${usage.inputTokens} in / ${usage.outputTokens} out tokens, $${usage.costUsd.toFixed(4)} list price`;
 
+const PREVIEW_PICK_WORDING = {
+  "would-deliver": "would be sent",
+  "below-threshold": "below the threshold",
+  "output-budget": "past the output budget",
+} as const;
+
 const formatPreviewPick = (pick: NonNullable<RecallJudgePreview["judged"]>["picks"][number]) =>
   [
-    `- ${quoted(pick.statement)} ${confidence(pick.confidence)}, ${pick.outcome === "would-deliver" ? "would be sent" : "below the threshold"}  [${pick.id}]`,
+    `- ${quoted(pick.statement)} ${confidence(pick.confidence)}, ${PREVIEW_PICK_WORDING[pick.outcome]}  [${pick.id}]`,
     `    ${pick.reason}`,
   ].join("\n");
 

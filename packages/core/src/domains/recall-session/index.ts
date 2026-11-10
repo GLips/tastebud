@@ -1,4 +1,4 @@
-export { renderRecallInjection, selectRecallInjection } from "./recall-injection.ts";
+export { renderRecallInjection, selectRecallJudgePicks } from "./recall-injection.ts";
 export {
   RECALL_PICK_LOG_LIMIT,
   RecallDeliveryOutcomeSchema,

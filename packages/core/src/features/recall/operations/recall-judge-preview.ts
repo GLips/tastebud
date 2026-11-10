@@ -6,12 +6,12 @@ import { Effect, Schema } from "effect";
 
 import { TasteContextSchema } from "#core/domains/places/index.ts";
 import {
-  RECALL_JUDGE_PICK_THRESHOLD,
   RecallJudgeBeliefSchema,
   RecallJudgePickSchema,
   RecallJudgeUsageSchema,
   RecallJudgeWindowSchema,
 } from "#core/domains/recall-judge/index.ts";
+import { selectRecallJudgePicks } from "#core/domains/recall-session/index.ts";
 import type { TasteCaller } from "#core/domains/taste-caller/index.ts";
 import { resolveOperationContext } from "#core/features/place-context/index.server.ts";
 import { judgeRecallWindow } from "#core/features/recall-judging/index.server.ts";
@@ -32,11 +32,11 @@ export const RecallJudgePreviewInput = Schema.Struct({
 });
 export type RecallJudgePreviewInput = typeof RecallJudgePreviewInput.Type;
 
-/** A pick at or above the threshold would be sent with the next tool result or prompt; the rest are held back. */
+/** What a live session would do with the pick: send it with the next tool result or prompt, or hold it back. */
 const PreviewPickSchema = Schema.Struct({
   ...RecallJudgePickSchema.fields,
   statement: Schema.String,
-  outcome: Schema.Literals(["would-deliver", "below-threshold"]),
+  outcome: Schema.Literals(["would-deliver", "below-threshold", "output-budget"]),
 });
 
 export const RecallJudgePreviewSchema = Schema.Struct({
@@ -67,18 +67,17 @@ export const previewRecallJudge = Effect.fn("recall.previewRecallJudge")(functio
   const base = { context, window, beliefs };
   if (beliefs.length === 0) return base satisfies RecallJudgePreview;
   const result = yield* judgeRecallWindow({ window, beliefs });
-  const statements = new Map(beliefs.map((belief) => [belief.id, belief.statement]));
   const preview: RecallJudgePreview = {
     ...base,
     judged: {
       nextStep: result.nextStep,
       usage: result.usage,
-      picks: result.picks.map(({ id, confidence, reason }) => ({
+      picks: selectRecallJudgePicks(result.picks, beliefs).picks.map(({ id, confidence, reason, statement, fate }) => ({
         id,
         confidence,
         reason,
-        statement: statements.get(id) ?? "",
-        outcome: confidence >= RECALL_JUDGE_PICK_THRESHOLD ? "would-deliver" : "below-threshold",
+        statement,
+        outcome: fate === "sent" ? "would-deliver" : fate,
       })),
     },
   };
