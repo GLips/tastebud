@@ -1,11 +1,16 @@
-/** Text for recall, recall-explain and the hook preview. Section names come from kind labels, not hardcoded nouns. */
-import { HOOK_OUTPUT_BUDGET_CHARS, HOOK_REPEAT_WINDOW_TURNS } from "#core/domains/hook-evidence/index.ts";
+/**
+ * Text for recall, recall-explain, the judge preview and the pick log. Section names come from kind
+ * labels, not hardcoded nouns.
+ */
 import { formatScopeLabel } from "#core/domains/places/index.ts";
+import type { RecallJudgeUsage } from "#core/domains/recall-judge/index.ts";
+import type { RecallLoggedPick } from "#core/domains/recall-session/index.ts";
 import { day, formatContextLine, formatSourceLine, indent, quoted, section } from "#core/domains/record-text/index.ts";
 import type { ExcludedRecallHit, RecallHit, RecallResult } from "#core/domains/record-views/index.ts";
 
-import type { HookPayload } from "./build-hook-payload.ts";
 import type { RecallExplainItem, RecallExplainResult } from "./recall-explain.ts";
+import type { RecallJudgePreview } from "./recall-judge-preview.ts";
+import type { RecallPickLogEntry, RecallPickLogResult } from "./recall-pick-log.ts";
 
 const explain = (hit: RecallHit) =>
   `${hit.explanation.policy}, matched ${hit.explanation.matchedPlace}${hit.explanation.score === 0 ? "" : `, score ${hit.explanation.score.toFixed(2)}`}`;
@@ -63,7 +68,7 @@ export const renderRecallText = (result: RecallResult) =>
   ].join("\n\n");
 
 const RECALL_EXPLAIN_OUTCOME_WORDING: Record<RecallExplainItem["outcome"], string> = {
-  injected: "the prompt hook may inject it, and recall returns it, when the words match",
+  injected: "the hooks send it when the recall judge picks it, and recall returns it when the words match",
   recalled: "recall returns it when the words match; the hook never sends it here",
   excluded: "never reaches an agent here",
 };
@@ -83,33 +88,70 @@ export const renderRecallExplainText = (result: RecallExplainResult) =>
     result.items.length === 0 ? "(no derivation matches)" : result.items.map(formatRecallExplainItem).join("\n"),
   ].join("\n");
 
-const HOOK_SILENCE_WORDING: Record<NonNullable<HookPayload["silence"]>, string> = {
-  "unknown-context": "the context is unknown",
-  "no-inject-kinds": "no kind has recall: inject",
-  "no-matches": "nothing accepted matches this prompt or the previous turn here",
-  "recently-emitted": `everything it would send was sent within the last ${HOOK_REPEAT_WINDOW_TURNS} turns`,
-  "output-budget": `nothing fits the ${HOOK_OUTPUT_BUDGET_CHARS}-character output budget`,
-  "timed-out": "building it took longer than hook.budgetMs",
-};
+const confidence = (value: number) => value.toFixed(2);
 
-const PREVIOUS_TURN_WORDING: Record<HookPayload["previousTurn"], string> = {
-  used: "Previous turn: searched alongside the prompt",
-  none: "Previous turn: none given, prompt only",
-  "transcript-unavailable": "Previous turn: transcript-unavailable, prompt only",
-};
+const formatUsage = (usage: RecallJudgeUsage) =>
+  `${(usage.durationMs / 1000).toFixed(1)} s, ${usage.inputTokens} in / ${usage.outputTokens} out tokens, $${usage.costUsd.toFixed(4)} list price`;
 
-const formatHookExclusion = (item: HookPayload["excluded"][number]) =>
-  `- ${quoted(item.statement)} (${item.kindLabel}): ${item.exclusion}  [${item.id}]`;
-
-export const renderHookPreviewText = (payload: HookPayload) =>
+const formatPreviewPick = (pick: NonNullable<RecallJudgePreview["judged"]>["picks"][number]) =>
   [
-    formatContextLine(payload.context),
-    PREVIOUS_TURN_WORDING[payload.previousTurn],
-    ...(payload.touchedPlaces.length === 0 ? [] : [`Touched files added: ${payload.touchedPlaces.join(", ")}`]),
-    "",
-    payload.additionalContext ??
-      `(the hook would inject nothing: ${payload.silence === undefined ? "no matches" : HOOK_SILENCE_WORDING[payload.silence]})`,
-    ...(payload.excluded.length === 0
-      ? []
-      : ["", section("Selected but not sent", payload.excluded.map(formatHookExclusion))]),
+    `- ${quoted(pick.statement)} ${confidence(pick.confidence)}, ${pick.outcome === "would-deliver" ? "would be sent" : "below the threshold"}  [${pick.id}]`,
+    `    ${pick.reason}`,
   ].join("\n");
+
+export const renderRecallJudgePreviewText = (preview: RecallJudgePreview) => {
+  const judged = preview.judged;
+  if (judged === undefined)
+    return [
+      formatContextLine(preview.context),
+      "",
+      preview.context.origin === "unknown"
+        ? "(no judge ran: the context is unknown, so the hooks send nothing here)"
+        : "(no judge ran: no accepted belief of an inject kind applies here)",
+    ].join("\n");
+  return [
+    formatContextLine(preview.context),
+    `Judged ${preview.beliefs.length} beliefs (${formatUsage(judged.usage)})`,
+    `Next step: ${judged.nextStep}`,
+    "",
+    section("Picks", judged.picks.map(formatPreviewPick), "(none: the judge would send nothing)"),
+  ].join("\n");
+};
+
+const LOGGED_PICK_WORDING = {
+  delivered: "sent",
+  stale: "stale, the context was compacted first",
+  "below-threshold": "below the threshold",
+  "already-delivered": "already sent in this context",
+  "output-budget": "past the output budget",
+} as const;
+
+const formatLoggedPick = (pick: RecallLoggedPick, statements: RecallPickLogResult["statements"]) => {
+  const outcome = pick.outcome === "discarded" ? (pick.discardedBecause ?? "below-threshold") : pick.outcome;
+  const statement = statements[pick.id];
+  return [
+    `  - ${statement === undefined ? "(no longer in the store)" : quoted(statement)} ${confidence(pick.confidence)}, ${LOGGED_PICK_WORDING[outcome]}  [${pick.id}]`,
+    `      ${pick.reason}`,
+  ].join("\n");
+};
+
+const formatPickLogEntry = (
+  { sessionId, record }: RecallPickLogEntry,
+  statements: RecallPickLogResult["statements"],
+) => {
+  const head = `${record.at}  session ${sessionId}, generation ${record.generation}, on ${record.toolUseId === undefined ? "the prompt" : "a tool call"}`;
+  if (record.type === "judge-failed") return `${head}\n  judge failed: ${record.message}`;
+  return [
+    head,
+    `  next step: ${record.nextStep} (${formatUsage(record.usage)})`,
+    ...(record.picks.length === 0 ? ["  (no picks)"] : record.picks.map((pick) => formatLoggedPick(pick, statements))),
+  ].join("\n");
+};
+
+export const renderRecallPickLogText = (result: RecallPickLogResult) =>
+  [
+    result.entries.length === 0
+      ? "(no judge has run yet)"
+      : result.entries.map((entry) => formatPickLogEntry(entry, result.statements)).join("\n\n"),
+    ...(result.unreadLines === 0 ? [] : [`(${result.unreadLines} lines couldn't be read)`]),
+  ].join("\n\n");

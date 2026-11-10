@@ -8,6 +8,7 @@ export {
   TranscriptEligibilityReasonSchema,
 } from "./mining-eligibility.ts";
 export { readClaudeCodeTranscriptLines } from "./previous-turn.ts";
+export { readClaudeCodeRecallJudgeWindow } from "./recall-judge-window.ts";
 export {
   claudeCodeTranscriptAddress,
   claudeCodeTranscriptSessionOf,

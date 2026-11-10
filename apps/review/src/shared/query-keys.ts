@@ -35,6 +35,7 @@ export const REVIEW_QUERY_KEYS = {
     directory: string | undefined,
     at: ReadonlyArray<string> | undefined,
   ) => ["recall-explain", lookup, kind ?? null, history, directory ?? null, at ?? null] as const,
+  recallPickLog: () => ["recall-pick-log"] as const,
   repointPreview: (from: string, to: string) => ["repoint-preview", from, to] as const,
   reviewContext: (directory: string | undefined, at: ReadonlyArray<string> | undefined) =>
     ["context", directory ?? null, at ?? null] as const,

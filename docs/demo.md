@@ -55,13 +55,13 @@ tastebud list --kind idea
 
 The insight "Subscribers cancel when they only wanted to skip or pause a delivery" comes back with the call quotes behind it and their `granola://` addresses. The idea built on it, a "Skip next delivery" link, is listed under "Close but excluded", because ideas are never recalled. `list` shows the whole ideas backlog: accepted, pending and rejected, including two global ideas.
 
-## 4. What the prompt hook would inject
+## 4. What the recall judge would pick
 
 ```bash
 tastebud hook preview "show the shipping price on the checkout page" --in /tmp/acme/web/apps/checkout
 ```
 
-This is exactly what `tastebud hook prompt` would add to that prompt in a Claude Code session in that directory: at most three accepted `inject` items, under a header saying they are previously accepted preferences and the user's current request takes precedence. Here, that's the checkout price belief. In a real session the hook also reads the turn before the prompt from the session transcript; `--transcript <session.jsonl>` adds that here.
+This runs the recall judge once, as if that prompt had just been sent in that directory: it shows every accepted `inject` belief in scope to Sonnet, which states the agent's next step and picks what that step needs, each with a reason. Here, that should be the checkout price belief. It needs `claude` on the PATH and writes nothing. In a real session the judge also reads the agent's latest text and tool calls; `--transcript <session.jsonl>` supplies them here, and `tastebud hook log` shows what the judge picked in real sessions.
 
 ## 5. History: revisions, retractions, threads
 

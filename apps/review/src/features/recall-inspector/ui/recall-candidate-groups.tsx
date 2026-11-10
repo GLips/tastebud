@@ -1,18 +1,16 @@
 /**
- * The recall inspector's answer for one prompt: a verdict line with its counts, then one table of every item the
- * words reached (sent first, then on request, rejected, not sent, history) with its status, outcome and why. What
- * applies here but didn't match folds away below.
+ * The recall inspector's answer for some words: a verdict line with its counts, then one table of every item the
+ * words reached (sent when picked first, then on request, rejected, not sent, history) with its status, outcome and
+ * why. What applies here but didn't match folds away below.
  */
-import { Box, Code, Group, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import { Box, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import * as stylex from "@stylexjs/stylex";
 import type { CatalogView } from "@tastebud/core/kind-catalog";
-import type { HookPayload } from "@tastebud/core/recall";
 import type { DerivationSummary, RecallResult } from "@tastebud/core/record-views";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { useKnownPlaces } from "#review/features/review-shell/index.ts";
-import { CountedTabs } from "#review/shared/ui/counted-tabs.tsx";
 import { InlineDisclosure } from "#review/shared/ui/inline-disclosure.tsx";
 import type { RecallOutcomeTone } from "#review/shared/ui/outcome-chip.tsx";
 import { SourceQuote } from "#review/shared/ui/source-quote.tsx";
@@ -20,18 +18,15 @@ import { SupportingText } from "#review/shared/ui/supporting-text.tsx";
 
 import { RecallItemRow } from "./recall-item-row.tsx";
 import {
+  acceptedOutcome,
   exclusionOutcome,
   HISTORY_OUTCOME,
-  hookSilenceWording,
-  onRequestOutcome,
   type RecallOutcome,
   rejectionOutcome,
-  sentOutcome,
   UNMATCHED_OUTCOME,
 } from "./recall-reasons.ts";
 
 const styles = stylex.create({
-  payload: { whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.55 },
   chevron: { transitionProperty: "transform", transitionDuration: "120ms" },
   chevronOpen: { transform: "rotate(90deg)" },
   groupRow: {
@@ -44,27 +39,6 @@ const styles = stylex.create({
     borderTopColor: "var(--mantine-color-gray-2)",
   },
 });
-
-/** The exact text the hook adds, or what it prints on stdout, for the curious. */
-function HookPayloadView({ hook }: { hook: HookPayload }) {
-  const [view, setView] = useState<"context" | "stdout">("context");
-  return (
-    <Stack gap="2xs">
-      <CountedTabs<"context" | "stdout">
-        label="Payload view"
-        value={view}
-        onChange={setView}
-        options={[
-          { value: "context", label: "What the agent reads" },
-          { value: "stdout", label: "Hook output" },
-        ]}
-      />
-      <Code block fz="xs" {...stylex.props(styles.payload)}>
-        {view === "context" ? hook.additionalContext : hook.hookOutput}
-      </Code>
-    </Stack>
-  );
-}
 
 /** The table's last group, folded by default: what applies where the agent stands but these words missed. */
 function UnmatchedGroup({ items }: { items: ReadonlyArray<DerivationSummary> }) {
@@ -92,7 +66,7 @@ type RecallAnswerRow = { readonly item: DerivationSummary; readonly outcome: Rec
 
 // The verdict line's counts, in the Outcome column's own words; a tone with no rows is left out.
 const VERDICT_COUNTS: ReadonlyArray<{ tone: RecallOutcomeTone; word: string }> = [
-  { tone: "sent", word: "sent" },
+  { tone: "sent", word: "sent when picked" },
   { tone: "on-request", word: "on request" },
   { tone: "told-no", word: "told no on lookup" },
   { tone: "held-back", word: "held back" },
@@ -100,40 +74,31 @@ const VERDICT_COUNTS: ReadonlyArray<{ tone: RecallOutcomeTone; word: string }> =
 ];
 
 /**
- * The answer in one line: what the prompt hook sends, which is only ever accepted items, then every row's
- * outcome counted in the Outcome column's own words, so a no heard on lookup never reads as "nothing".
+ * The answer in one line: how many of these items the judge may send here, which is only ever accepted items of an
+ * inject kind, then every row's outcome counted in the Outcome column's own words.
  */
 function RecallVerdict({
   rows,
   query,
   where,
-  silence,
 }: {
   rows: ReadonlyArray<RecallAnswerRow>;
   query: string;
   where: string | undefined;
-  silence: string | undefined;
 }) {
-  const sent = rows.filter((row) => row.outcome.tone === "sent").length;
+  const sendable = rows.filter((row) => row.outcome.tone === "sent").length;
   const counts = VERDICT_COUNTS.map(({ tone, word }) => ({
     word,
     count: rows.filter((row) => row.outcome.tone === tone).length,
   })).filter(({ count }) => count > 0);
+  const here = where === undefined ? "" : ` in ${where}`;
   const verdict =
-    sent > 0
-      ? `${plural(sent, "item is", "items are")} sent with this prompt${where === undefined ? "" : ` in ${where}`}`
-      : `Nothing about “${query}” is sent with the prompt${where === undefined ? "" : ` in ${where}`}`;
+    sendable > 0
+      ? `${plural(sendable, "item", "items")} the judge may send${here}`
+      : `Nothing about “${query}” is sent to agents${here} unless they ask`;
   return (
     <Group gap="sm" align="baseline">
-      <Tooltip
-        label={silence}
-        disabled={sent > 0 || silence === undefined || silence === ""}
-        withArrow
-        multiline
-        maw={360}
-      >
-        <Text fw={600}>{verdict}</Text>
-      </Tooltip>
+      <Text fw={600}>{verdict}</Text>
       <SupportingText tier="faint">{counts.map(({ count, word }) => `${count} ${word}`).join(" · ")}</SupportingText>
     </Group>
   );
@@ -141,14 +106,12 @@ function RecallVerdict({
 
 export function RecallCandidateGroups({
   recall,
-  hook,
   catalog,
   appliesUnmatched,
   query,
   where,
 }: {
   recall: RecallResult;
-  hook: HookPayload;
   catalog: CatalogView | undefined;
   /** Accepted items that apply here but these words never brought up. */
   appliesUnmatched: ReadonlyArray<DerivationSummary>;
@@ -157,20 +120,17 @@ export function RecallCandidateGroups({
   where: string | undefined;
 }) {
   const known = useKnownPlaces();
-  const injected = new Set(hook.items.map((item) => item.id));
-  const limit = catalog?.hook.limit ?? 3;
+  const accepted = recall.accepted.map((hit) => ({ item: hit, outcome: acceptedOutcome(hit, catalog, known) }));
   const rows: ReadonlyArray<RecallAnswerRow> = [
-    ...hook.items.map((item) => ({ item, outcome: sentOutcome(item.explanation.matchedPlace, known) })),
-    ...recall.accepted
-      .filter((hit) => !injected.has(hit.id))
-      .map((hit) => ({ item: hit, outcome: onRequestOutcome(hit, catalog, limit) })),
+    ...accepted.filter((row) => row.outcome.tone === "sent"),
+    ...accepted.filter((row) => row.outcome.tone !== "sent"),
     ...recall.rejected.map((hit) => ({ item: hit, outcome: rejectionOutcome(hit) })),
     ...recall.excluded.map((hit) => ({ item: hit, outcome: exclusionOutcome(hit, catalog, known) })),
     ...recall.history.map((hit) => ({ item: hit, outcome: HISTORY_OUTCOME })),
   ];
   return (
     <Stack gap="md">
-      <RecallVerdict rows={rows} query={query} where={where} silence={hookSilenceWording(hook, catalog)} />
+      <RecallVerdict rows={rows} query={query} where={where} />
 
       {(rows.length > 0 || appliesUnmatched.length > 0) && (
         <Box>
@@ -180,11 +140,6 @@ export function RecallCandidateGroups({
           ))}
           {appliesUnmatched.length > 0 && <UnmatchedGroup items={appliesUnmatched} />}
         </Box>
-      )}
-      {hook.items.length > 0 && (
-        <InlineDisclosure label="Show exactly what’s sent">
-          <HookPayloadView hook={hook} />
-        </InlineDisclosure>
       )}
       {recall.sources.length > 0 && (
         <InlineDisclosure

@@ -195,7 +195,7 @@ const releaseBinary = () => {
   return `#!/bin/sh\nexec ${TASTEBUD_COMMAND_LINE.map(shellQuotedWord).join(" ")} "$@"\n`;
 };
 
-test("one plugin install runs the loop: capture over its MCP server, propose, accept, then the hook recalls it", async () => {
+test("one plugin install runs the loop: capture over its MCP server, propose, accept, then recall finds it", async () => {
   const release = await serveFakeRelease(releaseBinary());
   const store = await makeTestStore();
   const client = new Client({ name: "tastebud-plugin-test", version: "1.0.0" });
@@ -236,12 +236,13 @@ test("one plugin install runs the loop: capture over its MCP server, propose, ac
     { via: "review", context: { places: [], origin: "unknown" } },
   );
 
-  const preview = await runOperation(
+  // The judge that delivers it needs a model; recall shows the same belief now reaches agents here.
+  const recalled = await runOperation(
     store,
-    "hook-preview",
-    { prompt: "open the pull requests", in: repo },
+    "recall",
+    { query: "pull requests", in: repo },
     await callerFor(store, { cwd: repo }),
   );
-  expect(preview.additionalContext).toContain("Keep pull requests small");
+  expect(recalled.accepted.map((hit) => hit.statement)).toContain("Keep pull requests small");
   expect(release.fetched.archives).toBe(1);
 });

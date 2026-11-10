@@ -106,7 +106,7 @@ Capture-time resolver calls pass `source` metadata (kind, address, said_by). Rec
 
 **Unknown context** means only global derivations are eligible, and a proposal must give its scope explicitly.
 
-`resolveTasteContext` returns `{ places, origin: "in" | "at" | "cwd" | "mcp-root" | "unknown", cwd? }`. Recall output, the hook preview and the UI inspector show it.
+`resolveTasteContext` returns `{ places, origin: "in" | "at" | "cwd" | "mcp-root" | "unknown", cwd? }`. Recall output and the judge preview show it.
 
 ### 2.4 Scope on records
 
@@ -304,7 +304,8 @@ declareTasteOperation({
 | `list` | agent | Derivations filtered by kind, status, place, subject or text. Sources too, with `--sources`. |
 | `show` | agent | One record with its evidence, decisions, thread, reverse links, and proposed and effective scope. |
 | `thread-reply` | agent | Append an agent entry to a derivation's thread. |
-| `hook-preview` | agent | The exact payload the prompt hook would inject for a prompt and context. |
+| `hook-preview` | agent | Runs the recall judge once on a transcript's latest moment (or a prompt) here: its next step and every pick with confidence, reason and whether it would be sent. Reads and writes no session state. |
+| `hook-log` | agent | The pick log, newest first, across sessions or for one: each judge run's next step and picks with their outcomes (`delivered`, `discarded` with `below-threshold` / `already-delivered` / `output-budget`, `stale`), and judge failures. |
 | `places` | agent | Places in use, with counts by kind and status; the resolved context for a dir; the scope audit (§6). |
 | `review-url` | agent | The review UI's URL for the store or for one record, so an agent can hand the human a link. |
 | `repoint` | agent | Propose revisions that replace exact place A with B on accepted derivations (§6). It only proposes, so agents may call it. |
@@ -343,26 +344,30 @@ A resolver can't prove that a place will never come back, so the audit only comp
 
 - **`tastebud hook prompt`** is the UserPromptSubmit hook.
   - It reads `{prompt, cwd, transcript_path}` JSON on stdin and resolves context from `cwd`.
-  - From the last 256 KiB of the transcript, after the latest `compact_boundary`, it takes the previous turn: the
-    assistant's visible prose (4 KiB), up to 12 files its Edit, Write, MultiEdit, NotebookEdit and Read calls touched
-    (modified first), and the text its edits wrote (4 KiB). Tool output, reasoning, subagents and earlier injections are
-    left out. The decoder is Claude Code specific and pure, in core's `claude-code-transcript` domain, shared with
-    `transcript-candidates`, whose stricter mining rule sits beside the hook's prompt-turn rule. The hook keeps its own
-    tail reader in the CLI; transcript files for mining are read in core `infrastructure/`.
-  - The prompt and the previous turn are searched apart and merged with the prompt's matches first. Directories of
-    touched files widen the context (at most 4); a path only named in prose does not.
-  - It sends only accepted derivations of `inject` kinds: at most `hook.limit` whole items in 4 KiB, within
-    `hook.budgetMs`. An unreadable transcript means the prompt alone.
+  - It sends only accepted derivations of `inject` kinds, in 4 KiB, within `hook.budgetMs`. Which ones is the recall
+    judge's call (below); the hook does no matching of its own.
   - The block opens with "These are previously accepted preferences relevant to this work. Apply them where relevant;
-    the user's current explicit request takes precedence." and ends with a `[tastebud-recall <id>:<fingerprint> …]`
-    marker, the fingerprint covering status and scope.
-  - No repeats, and no ledger: an item named by a marker in a `hook_additional_context` record of the last 3 owner
-    turns is held back unless its fingerprint changed. Selection comes first, so if every top item was sent, nothing is.
+    the user's current explicit request takes precedence."
   - It prints the Claude Code hook JSON (`hookSpecificOutput.additionalContext`) and always exits 0.
   - Install: `{"type":"command","command":"tastebud hook prompt"}`.
-- **`tastebud hook preview`** shows the prompt payload, through the same builder. `--transcript <file>` reads a
-  transcript as the hook does, and the preview lists what was held back (`recently-emitted`, `output-budget`) and
-  whether the transcript was `transcript-unavailable`. It writes nothing.
+- **The recall judge** decides what reaches the agent. It is Sonnet, prompt v3, run through `claude -p` with no
+  tools, settings, MCP or session persistence, at low effort, with its own deadline and a machine-wide cap on judges
+  running at once.
+  - It sees the owner's latest message and the agent's latest text (2,000 characters each, both ends kept), the last 12
+    tool calls as one line each (name, description, command start; ≤160 characters; never results), and every accepted
+    `inject` belief in scope as statement plus optional one-line `trigger`. No retrieval stage.
+  - It answers with the agent's next step in one sentence, then picks, each with a confidence and a reason. A pick at
+    0.35 or above is sent; the rest are logged as held back.
+  - The prompt carries 7 worked examples from the owner's mined corrections, committed as a data file.
+  - **Delivery** is the Tastebud mod's: it runs the judge in the background after each owner message and every tenth
+    tool call, and delivers its picks at the agent's next step, so a reply never waits on it. A belief delivered since
+    the last compaction is not sent again, nor shown to the judge. The block asks the agent to say in one line when a
+    belief changed what it did.
+  - **The pick log** (`.index/recall/<session>/picks.jsonl`, at most 500 records) keeps each run's next step, picks,
+    usage and the outcome of every pick, and judge failures.
+- **`tastebud hook preview`** runs the judge once and writes nothing. `--transcript <file>` supplies the window from a
+  Claude Code transcript (after its latest `compact_boundary`); a prompt argument stands in for the owner's message.
+- **`tastebud hook log`** reads the pick log; it never runs the judge.
 
 ## 8. Review UI
 
@@ -382,7 +387,8 @@ A resolver can't prove that a place will never come back, so the audit only comp
 - **Recall inspector:**
   - The context origin and its places.
   - A "pretend I'm in <dir>" input, and a kind filter.
-  - The Injected panel.
+  - What applies here by kind, and the judge's recent runs from the pick log: next step, each pick's confidence,
+    reason and outcome (sent, already sent, unsure, past the budget, stale). It reads the log and never runs the judge.
   - An explanation per hit: policy, status, matched place and score.
   - Close items that were excluded, with the reason: out of scope, `never` policy, or pending.
 - **Places page:**
@@ -433,9 +439,8 @@ Integration tests run through operations, with temp stores and real git.
      without a label is rejected.
    - With no store, `capture` points at setup through the CLI.
 8. **CLI:** `tastebud capture`, `propose`, then `recall --json`, end to end in a temp store via `Bun.spawn`. `tastebud decide` writes nothing. `config-write` creates a store and refuses a stale `expected_current` (exit 4).
-9. **`tastebud hook prompt`** with stdin fixtures: inject kinds only, the limit, and silence on unknown context. With
-   transcript fixtures: a previous-turn edit recalls what the prompt alone misses, recent output isn't repeated, and a
-   compact boundary resets both.
+9. **`tastebud hook prompt`** with stdin fixtures: inject kinds only, and silence on unknown context. `hook preview`
+   reads a transcript's window and leaves session state untouched; `hook log` decodes both record types.
 10. **Transcript mining** against a scratch `CLAUDE_CONFIG_DIR` of synthetic sessions: which messages are eligible,
     with exact left-out counts; project and date filtering; capture by reference, a repeat returning the first; and
     refusals for an inexact quote, a conflicting speaker or time, an ineligible message, and paths or symlinks that

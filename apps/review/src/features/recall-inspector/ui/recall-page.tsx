@@ -12,6 +12,7 @@ import { RecallAppliesPanel } from "./recall-applies-panel.tsx";
 import { RecallCandidateGroups } from "./recall-candidate-groups.tsx";
 import { RecallContextSummary, RecallFailure } from "./recall-context.tsx";
 import { RecallItemExplanation } from "./recall-item-explanation.tsx";
+import { RecallPickLogPanel } from "./recall-pick-log-panel.tsx";
 import { recallInspectionQuery, recallItemRefOf } from "./recall-queries.ts";
 import { type RecallCheck, RecallQueryBar } from "./recall-query-bar.tsx";
 import { useRecallAppliesHere } from "./use-recall-applies-here.ts";
@@ -69,23 +70,20 @@ export function RecallInspectorPage() {
 
       {itemRef !== undefined && <RecallItemExplanation request={{ ...submitted, lookup: { ref: itemRef } }} />}
       {itemRef === undefined && submitted.query === "" && (
-        <RecallAppliesPanel applies={applies} hookLimit={catalog?.hook.limit ?? 3} nowhere={nowhere} />
+        <>
+          <RecallAppliesPanel applies={applies} nowhere={nowhere} />
+          <RecallPickLogPanel />
+        </>
       )}
       {submitted.query !== "" && (
         <LoadedQueryContent query={inspection} failurePanel={RecallFailure}>
           {(inspected) => {
             const surfaced = new Set(
-              [
-                ...inspected.hook.items,
-                ...inspected.recall.accepted,
-                ...inspected.recall.history,
-                ...inspected.recall.excluded,
-              ].map((item) => item.id),
+              [...inspected.accepted, ...inspected.history, ...inspected.excluded].map((item) => item.id),
             );
             return (
               <RecallCandidateGroups
-                recall={inspected.recall}
-                hook={inspected.hook}
+                recall={inspected}
                 catalog={catalog}
                 appliesUnmatched={applies.byKind
                   .flatMap((group) => group.accepted)
