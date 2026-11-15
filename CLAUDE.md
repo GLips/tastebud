@@ -1,4 +1,4 @@
-`tk` tracks tickets in this repo. Titles = the deliverable; `--desc` = durable what & why; state lives in status/owner, never the description. Run `tk` for the full guide.
+Tickets for this repo live on tk's board `taste`. Work them through tk's tools, which document themselves; never run the `tk` shell command, which is tk1, the retired tracker.
 
 ## Rules
 
